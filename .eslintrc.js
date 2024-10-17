@@ -125,6 +125,17 @@ module.exports = {
       extends: ["plugin:cypress/recommended", "prettier"],
     },
 
+    // Relative import paths prevent gf from working.
+    {
+      plugins: ["no-relative-import-paths"],
+      rules: {
+        "no-relative-import-paths/no-relative-import-paths": [
+          "warn",
+          { "allowSameFolder": true }
+        ]
+      }
+    },
+
     // Node
     {
       files: [".eslintrc.js", "mocks/**/*.js"],
