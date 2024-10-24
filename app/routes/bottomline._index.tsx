@@ -185,10 +185,29 @@ export default function BottomLineDemo({ unitOfTime = 'year', startDate = "2024"
         <Timeline {...timelines[1]} />
         <XAxis units={xAxis} />
         <Timeline {...timelines[0]} />
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${17}, minmax(0, 1fr))` }}>
+          <div className="h-8"></div>
+          <div className="h-8 bg-purple-500 rounded-l-lg rounded-r-lg"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+          <div className="h-8"></div>
+        </div>
         <section id='timeline-editor' className="m-4">
           <TimelineEditor {...timelines[0]} />
         </section>
-      </main>
+      </main >
     </div >
   );
 }
