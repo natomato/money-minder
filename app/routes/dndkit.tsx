@@ -3,11 +3,19 @@ import { DndContext } from "@dnd-kit/core";
 
 import { Droppable } from "./droppable";
 import { Draggable } from "./draggable";
+import {
+  restrictToHorizontalAxis,
+  restrictToWindowEdges,
+} from "@dnd-kit/modifiers";
 
 export default function App() {
   const containers = ["A", "B", "C"];
   const [parent, setParent] = useState(null);
-  const draggableMarkup = <Draggable id="draggable">Drag me</Draggable>;
+  const draggableMarkup = (
+    <Draggable id="draggable">
+      <div className="z-10 w-40 bg-red-500">Drag me</div>
+    </Draggable>
+  );
   const xAxis = [2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008];
   console.log("parent", parent);
   const columns = {
@@ -15,16 +23,19 @@ export default function App() {
   };
 
   return (
-    <DndContext onDragEnd={handleDragEnd}>
+    <DndContext
+      onDragEnd={handleDragEnd}
+      modifiers={[restrictToHorizontalAxis]}
+    >
       {parent === null ? draggableMarkup : null}
 
-      <div className="grid" style={columns}>
+      <div className="grid" style={}>
         {xAxis.map((unit) => (
           <Droppable key={unit} id={unit}>
             {parent === unit ? (
               draggableMarkup
             ) : (
-              <div className="border-l-2 border-black text-sm">{unit}</div>
+              <div className="w-20 border-l-2 border-black text-sm">{unit}</div>
             )}
           </Droppable>
         ))}
