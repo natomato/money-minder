@@ -85,7 +85,7 @@ async function seed() {
       name: "Cleveland Sale",
       amountPerYr: 80000,
       isIncome: true,
-      color: STREAM_COLORS.SKY,
+      color: STREAM_COLORS.SKY_BLUE,
       streamBoundary: STREAM_BOUNDARY.Moment_to_Moment,
       startMomentId: landSale.id,
       stopMomentId: landSale.id,

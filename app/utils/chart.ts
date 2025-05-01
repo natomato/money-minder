@@ -40,7 +40,7 @@ export type StreamWithData = Stream & {
 };
 
 export const STREAM_COLORS = {
-  SKY: "SKY",
+  SKY_BLUE: "SKY_BLUE",
   PURPLE: "PURPLE",
   RED: "RED",
   GREEN: "GREEN",
@@ -51,7 +51,7 @@ export const STREAM_COLORS = {
 export type StreamColor = keyof typeof STREAM_COLORS;
 
 export const CHART_COLORS: Record<StreamColor, string> = {
-  SKY: "bg-sky-500",
+  SKY_BLUE: "bg-sky-500",
   RED: "bg-red-500",
   PURPLE: "bg-purple-500",
   ORANGE: "bg-orange-500",
@@ -86,39 +86,52 @@ interface ChartData {
 }
 export function getChartData(chart: ChartWithElements): ChartData {
   const { streams, moments, name, id } = chart;
-  const xAxis = getYears(chart.startDate, chart.stopDate);
+  const xAxis = getXAxis(chart);
   const streamsWithData = streams.map((stream): StreamWithData => {
-    const [firstYear, lastYear] = getFirstAndLastYear(stream, moments);
-    const streamWithData = {
-      ...stream,
-      color: standardColor(stream.color, stream.name),
-      data: Array(xAxis.length).fill(0),
-      startIndex: 0,
-      stopIndex: 0,
-    } as StreamWithData;
-    if (firstYear > lastYear) {
-      //invalid range, the data array is all 0's
-      return streamWithData;
-    }
-    // calculate the streams value for each year on the x-axis
-    streamWithData.data = xAxis.map((year, index) => {
-      if (year === firstYear) {
-        streamWithData.startIndex = index;
-      }
-      if (year === lastYear) {
-        streamWithData.stopIndex = index;
-      }
-      if (year < firstYear || year > lastYear) {
-        return 0;
-      } else {
-        return stream.amountPerYr;
-      }
-    });
-    return streamWithData;
+    return getStreamWithData(stream, moments, xAxis);
   });
-
   const totals = getTotals(streamsWithData);
   return { xAxis, streamsWithData, totals, name, id };
+}
+
+export function getXAxis(chart: ChartWithElements): number[] {
+  return getYears(chart.startDate, chart.stopDate);
+}
+
+export function getStreamWithData(
+  stream: Stream,
+  moments: Moment[],
+  xAxis: number[],
+): StreamWithData {
+  const [firstYear, lastYear] = getFirstAndLastYear(stream, moments);
+  const streamWithData = {
+    ...stream,
+    color: standardColor(stream.color, stream.name),
+    data: Array(xAxis.length).fill(0),
+    startIndex: 0,
+    stopIndex: 0,
+  } as StreamWithData;
+  if (firstYear > lastYear) {
+    //invalid range, the data array is all 0's
+    return streamWithData;
+  }
+  // calculate the streams value for each year on the x-axis
+  // Note: the startIndex and stopIndex are used for CSS grid layout
+  // TODO: consider renaming these as cssGridStart/Stop
+  streamWithData.data = xAxis.map((year, index) => {
+    if (year === firstYear) {
+      streamWithData.startIndex = index;
+    }
+    if (year === lastYear) {
+      streamWithData.stopIndex = index;
+    }
+    if (year < firstYear || year > lastYear) {
+      return 0;
+    } else {
+      return stream.amountPerYr;
+    }
+  });
+  return streamWithData;
 }
 
 function standardColor(color: string, name: string): StreamColor {
@@ -131,6 +144,7 @@ function standardColor(color: string, name: string): StreamColor {
   );
   return "DEFAULT" as StreamColor;
 }
+
 export function getYears(startDate: Date, stopDate: Date): ChartData["xAxis"] {
   const { error, startYear, stopYear } = getChartLimits(startDate, stopDate);
   if (error) {

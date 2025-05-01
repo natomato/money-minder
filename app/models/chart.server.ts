@@ -1,4 +1,4 @@
-import type { User, Chart, Stream } from "@prisma/client";
+import type { User, Chart, Stream, Moment } from "@prisma/client";
 
 import { prisma } from "~/db.server";
 import type { ChartWithElements } from "~/utils/chart";
@@ -23,16 +23,19 @@ export async function getChart(id: Chart["id"]) {
   return { chart };
 }
 
-export async function getStream(
-  id: Stream["id"] | undefined,
+export async function getStreamWithData(
+  streamId: Stream["id"],
+  chartId: Chart["id"],
 ): Promise<Stream | null> {
-  return await prisma.stream.findUnique({
-    where: { id },
+  const stream = await prisma.stream.findUnique({
+    where: { id: streamId },
     include: {
       startMoment: true,
       stopMoment: true,
     },
   });
+  const chart = getChartRaw(chartId);
+  return stream;
 }
 
 export function getChartsByUser(creatorId: User["id"]) {
@@ -43,15 +46,61 @@ export function getChartsByUser(creatorId: User["id"]) {
   });
 }
 
+// Helper function to remove undefined values
+const removeUndefined = (obj: Record<string, any>) =>
+  Object.fromEntries(Object.entries(obj).filter(([_, v]) => v !== undefined));
+
+//TODO: check if this works
 export function updateStream({
   id,
   amountPerYr,
-}: {
-  id: string;
-  amountPerYr: number;
+  isIncome,
+  name,
+  color,
+  streamBoundary,
+  setDuration,
+  stopDate,
+  startDate,
+  startMomentId,
+  stopMomentId,
+}: Pick<
+  Stream,
+  | "id"
+  | "amountPerYr"
+  | "isIncome"
+  | "name"
+  | "color"
+  | "streamBoundary"
+  | "setDuration"
+  | "stopDate"
+  | "startDate"
+> & {
+  startMomentId: Moment["id"];
+  stopMomentId: Moment["id"];
 }) {
+  const updateData = removeUndefined({
+    amountPerYr,
+    isIncome,
+    name,
+    color,
+    startDate,
+    stopDate,
+    setDuration,
+    streamBoundary,
+  });
+
+  console.log('updateData', updateData)
+
+  if (startMomentId !== undefined) {
+    updateData.startMoment = { connect: { id: startMomentId } };
+  }
+
+  if (stopMomentId !== undefined) {
+    updateData.stopMoment = { connect: { id: stopMomentId } };
+  }
+
   return prisma.stream.update({
     where: { id },
-    data: { amountPerYr },
+    data: updateData,
   });
 }

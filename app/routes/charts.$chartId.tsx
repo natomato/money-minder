@@ -190,7 +190,7 @@ export default function ChartDetailsPage() {
 
   const gridCols = chart.xAxis.length;
   //TODO: get the vw in a clientLoader or useEffect, because browser only
-  let vw = MQ.MONITOR_MIN;
+  let vw = MQ.PHONE_MAX;
 
   const bars = chart.streamsWithData.map((stream) => {
     const { startIndex, stopIndex, name, color, isIncome, id } = stream;

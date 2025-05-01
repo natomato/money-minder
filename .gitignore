@@ -3,8 +3,10 @@ node_modules
 /build
 /public/build
 .env
+dev_notes.md
 
 /cypress/screenshots
 /cypress/videos
 /prisma/data.db
 /prisma/data.db-journal
+
