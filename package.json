@@ -26,8 +26,8 @@
   "dependencies": {
     "@prisma/client": "^5.19.1",
     "@remix-run/css-bundle": "^2.12.0",
-    "@remix-run/node": "^2.12.0",
-    "@remix-run/react": "^2.12.0",
+    "@remix-run/node": "^2.16.5",
+    "@remix-run/react": "^2.16.5",
     "@remix-run/serve": "^2.12.0",
     "bcryptjs": "^2.4.3",
     "isbot": "^5.1.17",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^9.0.0",
-    "@remix-run/dev": "^2.12.0",
+    "@remix-run/dev": "^2.16.5",
     "@testing-library/cypress": "^10.0.2",
     "@testing-library/jest-dom": "^6.5.0",
     "@types/bcryptjs": "^2.4.6",
@@ -85,7 +85,7 @@
     "vitest": "^2.0.5"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "prisma": {
     "seed": "ts-node -r tsconfig-paths/register prisma/seed.ts"
