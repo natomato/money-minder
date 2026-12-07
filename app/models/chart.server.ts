@@ -23,21 +23,6 @@ export async function getChart(id: Chart["id"]) {
   return { chart };
 }
 
-export async function getStreamWithData(
-  streamId: Stream["id"],
-  chartId: Chart["id"],
-): Promise<Stream | null> {
-  const stream = await prisma.stream.findUnique({
-    where: { id: streamId },
-    include: {
-      startMoment: true,
-      stopMoment: true,
-    },
-  });
-  const chart = getChartRaw(chartId);
-  return stream;
-}
-
 export function getChartsByUser(creatorId: User["id"]) {
   return prisma.chart.findMany({
     where: { creatorId },
@@ -47,8 +32,8 @@ export function getChartsByUser(creatorId: User["id"]) {
 }
 
 // Helper function to remove undefined values
-const removeUndefined = (obj: Record<string, any>) =>
-  Object.fromEntries(Object.entries(obj).filter(([_, v]) => v !== undefined));
+const removeUndefined = (obj: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 
 //TODO: check if this works
 export function updateStream({
@@ -89,7 +74,7 @@ export function updateStream({
     streamBoundary,
   });
 
-  console.log('updateData', updateData)
+  console.log("updateData", updateData);
 
   if (startMomentId !== undefined) {
     updateData.startMoment = { connect: { id: startMomentId } };

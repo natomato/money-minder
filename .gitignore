@@ -10,3 +10,5 @@ dev_notes.md
 /prisma/data.db
 /prisma/data.db-journal
 
+
+.DS_Store

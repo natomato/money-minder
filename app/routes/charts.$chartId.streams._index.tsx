@@ -1,8 +1,8 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
-
 import { json } from "@remix-run/node";
 import { Outlet, useLoaderData } from "@remix-run/react";
 import invariant from "tiny-invariant";
+
 import { getChart } from "~/models/chart.server";
 import { shorten } from "~/utils";
 
@@ -15,7 +15,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   return json({ chart });
 };
 
-export default function () {
+export default function ChartBalanceSheet() {
   const { chart } = useLoaderData<typeof loader>();
 
   return (

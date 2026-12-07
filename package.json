@@ -21,7 +21,8 @@
   "eslintIgnore": [
     "/node_modules",
     "/build",
-    "/public/build"
+    "/public/build",
+    "dev_notes.md"
   ],
   "dependencies": {
     "@prisma/client": "^5.19.1",

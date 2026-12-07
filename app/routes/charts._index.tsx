@@ -11,7 +11,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return json({ chartListItems });
 };
 
-export default function () {
+export default function ChartList() {
   const data = useLoaderData<typeof loader>();
   return (
     <section className="flex bg-white">

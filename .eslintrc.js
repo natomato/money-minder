@@ -50,6 +50,8 @@ module.exports = {
           "warn",
           { validStrategies: ["ternary"] },
         ],
+        // Label text for start/stop selectors is nested at depth 3 (label > div > span)
+        "jsx-a11y/label-has-associated-control": ["error", { depth: 3 }],
       },
     },
 

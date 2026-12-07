@@ -12,8 +12,8 @@ import React, { PropsWithChildren } from "react";
 import invariant from "tiny-invariant";
 
 import { getChart } from "~/models/chart.server";
-import { CHART_COLORS } from "~/utils/chart";
 import { shorten } from "~/utils";
+import { CHART_COLORS } from "~/utils/chart";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   invariant(params.chartId, "chartId not found");
@@ -190,7 +190,7 @@ export default function ChartDetailsPage() {
 
   const gridCols = chart.xAxis.length;
   //TODO: get the vw in a clientLoader or useEffect, because browser only
-  let vw = MQ.PHONE_MAX;
+  const vw = MQ.PHONE_MAX;
 
   const bars = chart.streamsWithData.map((stream) => {
     const { startIndex, stopIndex, name, color, isIncome, id } = stream;

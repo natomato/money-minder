@@ -1,20 +1,11 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
-import { json, redirect } from "@remix-run/node";
-import {
-  Form,
-  Outlet,
-  useActionData,
-  useLoaderData,
-  isRouteErrorResponse,
-  useRouteError,
-} from "@remix-run/react";
-import React, { PropsWithChildren, useEffect, useRef } from "react";
+import { json } from "@remix-run/node";
+import { Form, useActionData, useLoaderData } from "@remix-run/react";
+import { useEffect, useRef } from "react";
 import invariant from "tiny-invariant";
 
 import { getChart, updateStream } from "~/models/chart.server";
-import type { StreamWithData, StreamColor } from "~/utils/chart";
-import { CHART_COLORS } from "~/utils/chart";
-import { shorten } from "~/utils";
+import type { StreamColor } from "~/utils/chart";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   invariant(params.streamId, "streamId not found");
@@ -33,7 +24,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
 };
 
 //Action code is executed on the server and not sent to the client.
-export const action = async ({ params, request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => {
   const formData = await request.formData();
   const id = formData.get("id");
   const name = formData.get("name");
@@ -46,11 +37,11 @@ export const action = async ({ params, request }: ActionFunctionArgs) => {
 
   const errors: Record<string, string> = {};
 
-
   // Validate required fields
   if (!id || typeof id !== "string") errors.id = "Invalid id";
   if (!name || typeof name !== "string") errors.name = "Name is required";
-  if (!streamBoundary || typeof streamBoundary !== "string") errors.streamBoundary = "Stream boundary is required";
+  if (!streamBoundary || typeof streamBoundary !== "string")
+    errors.streamBoundary = "Stream boundary is required";
 
   // Validate optional fields
   if (start && typeof start === "string") {
@@ -86,7 +77,11 @@ export const action = async ({ params, request }: ActionFunctionArgs) => {
   };
 
   // Handle optional number fields
-  if (amountInput && typeof amountInput === "string" && amountInput.length > 0) {
+  if (
+    amountInput &&
+    typeof amountInput === "string" &&
+    amountInput.length > 0
+  ) {
     updateData.amountPerYr = Number(amountInput);
   }
 
@@ -100,22 +95,19 @@ export const action = async ({ params, request }: ActionFunctionArgs) => {
       ...updateData,
       id: id as string,
       name: name as string,
-      streamBoundary: streamBoundary as string
+      streamBoundary: streamBoundary as string,
     });
-    return json(
-      { ...fullReturnedData },
-      { status: 200 }
-    );
+    return json({ ...fullReturnedData }, { status: 200 });
   } catch (error) {
     console.error(error);
     return json(
       { errors: { form: "Failed to update stream. Please try again." } },
-      { status: 500 }
+      { status: 500 },
     );
   }
 };
 
-type ActionData = {
+interface ActionData {
   errors?: {
     name?: string;
     amount?: string;
@@ -123,7 +115,7 @@ type ActionData = {
     stop?: string;
     form?: string;
   };
-};
+}
 
 export default function StreamDetails() {
   const { stream } = useLoaderData<typeof loader>();
@@ -188,10 +180,15 @@ export default function StreamDetails() {
 
         <div>
           <label className="flex w-full flex-col gap-1">
+            <span className="sr-only">Amount per year</span>
             <div className="mr-16">
               <select name="isIncome">
-                <option value={1} selected={stream.isIncome}>Income: </option>
-                <option value={0} selected={!stream.isIncome}>Expense: </option>
+                <option value={1} selected={stream.isIncome}>
+                  Income:{" "}
+                </option>
+                <option value={0} selected={!stream.isIncome}>
+                  Expense:{" "}
+                </option>
               </select>
             </div>
             <input
@@ -308,27 +305,4 @@ function moneyFormat(amount: number): string {
 
   // Combine all parts
   return `${isNegative ? "-" : ""}$${formattedNumber}`;
-}
-
-function Stream({ stream }: { stream: StreamWithData }) {
-  const columns = {
-    gridTemplateColumns: `repeat(${stream.data.length}, minmax(0, 1fr))`,
-  };
-  const emptyCell =
-    "grid place-items-center text-xs min-h-8 rounded border-solid border-2 border-slate-300";
-  const filledCell = `${emptyCell} ${CHART_COLORS[stream.color]}`;
-  return (
-    <div className="grid" style={columns}>
-      {stream.data.map((value, index) => {
-        return (
-          <div
-            className={value ? filledCell : emptyCell}
-            key={`${stream.name.substring(0, 4)}-${index}`}
-          >
-            {shorten(value)}
-          </div>
-        );
-      })}
-    </div>
-  );
 }
