@@ -1,14 +1,14 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
-import { json } from "@remix-run/node";
+import React, { PropsWithChildren } from "react";
+import type { LoaderFunctionArgs } from "react-router";
 import {
+  data,
   Link,
   NavLink,
   Outlet,
   useLoaderData,
   isRouteErrorResponse,
   useRouteError,
-} from "@remix-run/react";
-import React, { PropsWithChildren } from "react";
+} from "react-router";
 import invariant from "tiny-invariant";
 
 import { getChart } from "~/models/chart.server";
@@ -21,7 +21,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   if (!chart) {
     throw new Response("Not Found", { status: 404 });
   }
-  return json({ chart });
+  return data({ chart });
 };
 
 const MQ = {

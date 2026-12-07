@@ -1,6 +1,5 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { Outlet, useLoaderData } from "@remix-run/react";
+import type { LoaderFunctionArgs } from "react-router";
+import { data, Outlet, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { getChart } from "~/models/chart.server";
@@ -12,7 +11,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   if (!chart) {
     throw new Response("Not Found", { status: 404 });
   }
-  return json({ chart });
+  return data({ chart });
 };
 
 export default function ChartBalanceSheet() {

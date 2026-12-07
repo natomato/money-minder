@@ -1,7 +1,6 @@
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { Form, useActionData, useLoaderData } from "@remix-run/react";
 import { useEffect, useRef } from "react";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { data, Form, useActionData, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { getChart, updateStream } from "~/models/chart.server";
@@ -20,7 +19,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   if (!stream) {
     throw new Response("Income or Expense Stream Not Found", { status: 404 });
   }
-  return json({ stream });
+  return data({ stream });
 };
 
 //Action code is executed on the server and not sent to the client.
@@ -58,7 +57,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   // Return errors if validation failed
   if (Object.keys(errors).length > 0) {
-    return json({ errors }, { status: 400 });
+    return data({ errors }, { status: 400 });
   }
 
   // Prepare the update data with required fields
@@ -97,10 +96,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       name: name as string,
       streamBoundary: streamBoundary as string,
     });
-    return json({ ...fullReturnedData }, { status: 200 });
+    return data({ ...fullReturnedData }, { status: 200 });
   } catch (error) {
     console.error(error);
-    return json(
+    return data(
       { errors: { form: "Failed to update stream. Please try again." } },
       { status: 500 },
     );

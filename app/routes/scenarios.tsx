@@ -1,6 +1,5 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { Form, Link, NavLink, useLoaderData } from "@remix-run/react";
+import type { LoaderFunctionArgs } from "react-router";
+import { data, Form, Link, NavLink, useLoaderData } from "react-router";
 
 import { getChartsByUser } from "~/models/chart.server";
 import { requireUserId } from "~/session.server";
@@ -8,7 +7,7 @@ import { requireUserId } from "~/session.server";
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const userId = await requireUserId(request);
   const chartListItems = await getChartsByUser(userId);
-  return json({ chartListItems });
+  return data({ chartListItems });
 };
 
 export default function ScenariosPage() {

@@ -1,7 +1,7 @@
 node_modules
 
 /build
-/public/build
+/.react-router
 .env
 dev_notes.md
 
@@ -9,6 +9,5 @@ dev_notes.md
 /cypress/videos
 /prisma/data.db
 /prisma/data.db-journal
-
 
 .DS_Store

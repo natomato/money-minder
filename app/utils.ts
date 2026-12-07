@@ -1,5 +1,5 @@
-import { useMatches } from "@remix-run/react";
 import { useMemo } from "react";
+import { useMatches } from "react-router";
 
 import type { User } from "~/models/user.server";
 
@@ -41,7 +41,7 @@ export function useMatchesData(
     () => matchingRoutes.find((route) => route.id === id),
     [matchingRoutes, id],
   );
-  return route?.data as Record<string, unknown>;
+  return route?.loaderData as Record<string, unknown>;
 }
 
 function isUser(user: unknown): user is User {
