@@ -25,12 +25,9 @@
 import type { Stream, Moment } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 
-const chartWithElements = Prisma.validator<Prisma.ChartDefaultArgs>()({
-  include: { streams: true, moments: true },
-});
-export type ChartWithElements = Prisma.ChartGetPayload<
-  typeof chartWithElements
->;
+export type ChartWithElements = Prisma.ChartGetPayload<{
+  include: { streams: true; moments: true };
+}>;
 
 export type StreamWithData = Stream & {
   color: StreamColor;
@@ -190,8 +187,8 @@ function getFirstAndLastYear(
   stream: Stream,
   moments: Moment[],
 ): [number, number] {
-  let firstYear = 0;
-  let lastYear = 0;
+  let firstYear: number;
+  let lastYear: number;
   const duration = stream.setDuration;
   const boundary = stream.streamBoundary;
   const startMoment = getMomentYear(stream.startMomentId, moments);
