@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1796746786015" clover="3.2.0">
+  <project timestamp="1796746786016" name="All files">
+    <metrics statements="37" coveredstatements="2" conditionals="39" coveredconditionals="3" methods="10" coveredmethods="1" elements="86" coveredelements="6" complexity="0" loc="37" ncloc="37" packages="1" files="1" classes="1"/>
+    <file name="utils.ts" path="/Users/natobyte/Programming/fin-apps/mm-money-minder/app/utils.ts">
+      <metrics statements="37" coveredstatements="2" conditionals="39" coveredconditionals="3" methods="10" coveredmethods="1"/>
+      <line num="6" count="1" type="stmt"/>
+      <line num="19" count="0" type="cond" truecount="0" falsecount="4"/>
+      <line num="20" count="0" type="stmt"/>
+      <line num="23" count="0" type="cond" truecount="0" falsecount="4"/>
+      <line num="24" count="0" type="stmt"/>
+      <line num="27" count="0" type="stmt"/>
+      <line num="39" count="0" type="stmt"/>
+      <line num="40" count="0" type="stmt"/>
+      <line num="41" count="0" type="stmt"/>
+      <line num="44" count="0" type="stmt"/>
+      <line num="48" count="0" type="stmt"/>
+      <line num="57" count="0" type="stmt"/>
+      <line num="58" count="0" type="cond" truecount="0" falsecount="4"/>
+      <line num="59" count="0" type="stmt"/>
+      <line num="61" count="0" type="stmt"/>
+      <line num="65" count="0" type="stmt"/>
+      <line num="66" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="67" count="0" type="stmt"/>
+      <line num="71" count="0" type="stmt"/>
+      <line num="75" count="6" type="cond" truecount="3" falsecount="0"/>
+      <line num="80" count="0" type="cond" truecount="0" falsecount="4"/>
+      <line num="81" count="0" type="stmt"/>
+      <line num="85" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="88" count="0" type="stmt"/>
+      <line num="89" count="0" type="stmt"/>
+      <line num="94" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="95" count="0" type="stmt"/>
+      <line num="96" count="0" type="stmt"/>
+      <line num="99" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="100" count="0" type="stmt"/>
+      <line num="101" count="0" type="stmt"/>
+      <line num="105" count="0" type="stmt"/>
+      <line num="108" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="112" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="113" count="0" type="stmt"/>
+      <line num="115" count="0" type="cond" truecount="0" falsecount="2"/>
+      <line num="116" count="0" type="stmt"/>
+    </file>
+  </project>
+</coverage>
