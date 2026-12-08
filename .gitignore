@@ -11,3 +11,6 @@ dev_notes.md
 /prisma/data.db-journal
 
 .DS_Store
+
+/playwright-report
+/test-results

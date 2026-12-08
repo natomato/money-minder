@@ -2,11 +2,12 @@
   "include": [
     "app/**/*",
     "test/**/*",
+    "e2e/**/*",
     "prisma/**/*",
     "*.config.ts",
     ".react-router/types/**/*"
   ],
-  "exclude": ["cypress", "cypress.config.ts", "node_modules", "build"],
+  "exclude": ["node_modules", "build"],
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "types": ["node", "vite/client", "vitest/globals"],
