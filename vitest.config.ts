@@ -7,6 +7,8 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
+    // Playwright owns e2e/*.spec.ts; keep vitest out of it
+    include: ["app/**/*.{test,spec}.{ts,tsx}", "test/**/*.{test,spec}.{ts,tsx}"],
     globals: true,
     environment: "happy-dom",
     setupFiles: ["./test/setup-test-env.ts"],
