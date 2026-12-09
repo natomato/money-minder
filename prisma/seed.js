@@ -1,11 +1,38 @@
+// Seed script. Plain JS (no TS tooling) so it can run in the production
+// image with nothing but node + the runtime dependencies.
+//
+// Locally: npm run setup (or npx prisma db seed)
+// Deployed: start.sh runs it when SEED_ON_BOOT=1 (staging only)
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { STREAM_BOUNDARY, STREAM_COLORS } from "~/utils/chart";
+// Keep in sync with STREAM_COLORS / STREAM_BOUNDARY in app/utils/chart.ts.
+// Duplicated here so the seed has no dependency on app source, which is not
+// shipped in the production image.
+const STREAM_COLORS = {
+  SKY_BLUE: "SKY_BLUE",
+  PURPLE: "PURPLE",
+  RED: "RED",
+  GREEN: "GREEN",
+  ORANGE: "ORANGE",
+  YELLOW: "YELLOW",
+  DEFAULT: "DEFAULT",
+};
+
+const STREAM_BOUNDARY = {
+  Date_to_Date: "Date_to_Date",
+  Date_to_Moment: "Date_to_Moment",
+  Date_to_Duration: "Date_to_Duration",
+  Moment_to_Date: "Moment_to_Date",
+  Moment_to_Moment: "Moment_to_Moment",
+  Moment_to_Duration: "Moment_to_Duration",
+  Duration_to_Date: "Duration_to_Date",
+  Duration_to_Moment: "Duration_to_Moment",
+};
 
 const prisma = new PrismaClient();
 
-async function generateUser(name: string) {
+async function generateUser(name) {
   const email = `${name}@test.run`;
   const password = await bcrypt.hash(`${name}iscool`, 10);
 

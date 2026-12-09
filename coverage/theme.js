@@ -30,10 +30,12 @@ sync();
 document.addEventListener("DOMContentLoaded", () => {
   sync();
 
-  document.getElementById("themeSelect")?.addEventListener("change", (event) => {
-    storeTheme(event.target.value);
-    showTheme(event.target.value, true);
-  });
+  document
+    .getElementById("themeSelect")
+    ?.addEventListener("change", (event) => {
+      storeTheme(event.target.value);
+      showTheme(event.target.value, true);
+    });
 });
 
 window.addEventListener("pageshow", () => sync());

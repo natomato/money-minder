@@ -46,7 +46,9 @@ var addSorting = (function () {
         isMatch = searchRegex.test(row.textContent);
       } else {
         // Otherwise, fall back to the original plain text search
-        isMatch = row.textContent.toLowerCase().includes(searchValue.toLowerCase());
+        isMatch = row.textContent
+          .toLowerCase()
+          .includes(searchValue.toLowerCase());
       }
 
       row.style.display = isMatch ? "" : "none";
@@ -154,7 +156,9 @@ var addSorting = (function () {
   }
   // adds sort indicators for current column being sorted
   function addSortIndicators() {
-    getNthColumn(currentSort.index).className += currentSort.desc ? " sorted-desc" : " sorted";
+    getNthColumn(currentSort.index).className += currentSort.desc
+      ? " sorted-desc"
+      : " sorted";
   }
   // adds event listeners for all sorter widgets
   function enableUI() {

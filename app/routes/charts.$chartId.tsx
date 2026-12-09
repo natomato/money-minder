@@ -37,7 +37,7 @@ const MQ = {
 };
 // Adjust the number of tick marks displayed based on viewport width
 function XAxis({ units, vw }: { units: number[]; vw: number }) {
-  let tickMarks = 8;
+  let tickMarks: number;
   //use compact years, like `25, on small screens to fit more tickMarks
   const isCompact = vw <= MQ.PHABLET_MAX;
   let values = units.map((unit) => {
