@@ -1,7 +1,7 @@
 import { faker } from "@faker-js/faker";
 import { expect, test } from "@playwright/test";
 
-import { deleteUserByEmail, loginAsNewUser } from "./helpers";
+import { createDemoChart, deleteUserByEmail, loginAsNewUser } from "./helpers";
 
 function testEmail() {
   return `${faker.internet.username()}-${Date.now()}@example.com`;
@@ -29,33 +29,24 @@ test.describe("smoke tests", () => {
     await page.getByLabel(/password/i).fill(password);
     await page.getByRole("button", { name: /create account/i }).click();
 
-    await page.getByRole("link", { name: /notes/i }).click();
+    await page.getByRole("link", { name: /view charts/i }).click();
+    await expect(page.getByText("No charts yet")).toBeVisible();
+
     await page.getByRole("button", { name: /logout/i }).click();
     await expect(page.getByRole("link", { name: /log in/i })).toBeVisible();
   });
 
-  test("should allow you to make a note", async ({ page, context }) => {
+  test("should show a user their chart", async ({ page, context }) => {
     userEmail = testEmail();
-    const testNote = {
-      title: faker.lorem.words(1),
-      body: faker.lorem.sentences(1),
-    };
+    const chartName = `Smoke Test Chart ${Date.now()}`;
 
     await loginAsNewUser(context, userEmail);
+    await createDemoChart(userEmail, chartName);
 
-    await page.goto("/");
+    await page.goto("/charts");
+    await page.getByRole("link", { name: chartName }).click();
 
-    await page.getByRole("link", { name: /notes/i }).click();
-    await expect(page.getByText("No notes yet")).toBeVisible();
-
-    await page.getByRole("link", { name: /\+ new note/i }).click();
-
-    await page.getByRole("textbox", { name: /title/i }).fill(testNote.title);
-    await page.getByRole("textbox", { name: /body/i }).fill(testNote.body);
-    await page.getByRole("button", { name: /save/i }).click();
-
-    await page.getByRole("button", { name: /delete/i }).click();
-
-    await expect(page.getByText("No notes yet")).toBeVisible();
+    await expect(page.getByText("Balance Sheet")).toBeVisible();
+    await expect(page.getByText("Salary")).toBeVisible();
   });
 });
