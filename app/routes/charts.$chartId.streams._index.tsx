@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { data, Outlet, useLoaderData } from "react-router";
+import { data, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { getChart } from "~/models/chart.server";
@@ -24,7 +24,6 @@ export default function ChartBalanceSheet() {
         <p>Todo: Add Chart</p>
       </div>
       <RowTotals totals={chart.totals} />
-      <Outlet />
     </section>
   );
 }
