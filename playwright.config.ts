@@ -4,8 +4,8 @@ const PORT = process.env.PORT ?? "8811";
 
 export default defineConfig({
   testDir: "./e2e",
-  // Post-deploy smoke tests run via playwright.staging.config.ts instead
-  testIgnore: "staging/**",
+  // Post-deploy smoke tests run via playwright.{staging,production}.config.ts
+  testIgnore: ["staging/**", "production/**"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
