@@ -59,25 +59,8 @@ async function deleteUsers() {
 
 async function seed() {
   await deleteUsers();
-  const rachel = await generateUser("rachel");
   const alice = await generateUser("alice");
   await generateUser("bob");
-
-  await prisma.note.create({
-    data: {
-      title: "My first note",
-      body: "Hello, world!",
-      userId: rachel.id,
-    },
-  });
-
-  await prisma.note.create({
-    data: {
-      title: "My second note",
-      body: "Hello, world!",
-      userId: rachel.id,
-    },
-  });
 
   const chartNoPension = await prisma.chart.create({
     data: {
