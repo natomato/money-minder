@@ -1,7 +1,11 @@
 import { faker } from "@faker-js/faker";
 import { expect, test } from "@playwright/test";
 
-import { createDemoChart, deleteUserByEmail, loginAsNewUser } from "./helpers";
+import {
+  createDemoScenario,
+  deleteUserByEmail,
+  loginAsNewUser,
+} from "./helpers";
 
 function testEmail() {
   return `${faker.internet.username()}-${Date.now()}@example.com`;
@@ -29,24 +33,25 @@ test.describe("smoke tests", () => {
     await page.getByLabel(/password/i).fill(password);
     await page.getByRole("button", { name: /create account/i }).click();
 
-    await page.getByRole("link", { name: /view charts/i }).click();
-    await expect(page.getByText("No charts yet")).toBeVisible();
+    await page.getByRole("link", { name: /view scenarios/i }).click();
+    await expect(page.getByText("No Scenarios yet")).toBeVisible();
 
     await page.getByRole("button", { name: /logout/i }).click();
     await expect(page.getByRole("link", { name: /log in/i })).toBeVisible();
   });
 
-  test("should show a user their chart", async ({ page, context }) => {
+  test("should show a user their Scenario", async ({ page, context }) => {
     userEmail = testEmail();
-    const chartName = `Smoke Test Chart ${Date.now()}`;
+    const scenarioName = `Smoke Test Scenario ${Date.now()}`;
 
     await loginAsNewUser(context, userEmail);
-    await createDemoChart(userEmail, chartName);
+    const scenario = await createDemoScenario(userEmail, scenarioName);
 
-    await page.goto("/charts");
-    await page.getByRole("link", { name: chartName }).click();
+    await page.goto("/scenarios");
+    await page.getByRole("link", { name: scenarioName }).click();
 
-    await expect(page.getByText("Balance Sheet")).toBeVisible();
+    await expect(page).toHaveURL(`/scenarios/${scenario.id}`);
+    await expect(page.getByRole("heading", { name: "Balance" })).toBeVisible();
     await expect(page.getByText("Salary")).toBeVisible();
   });
 });

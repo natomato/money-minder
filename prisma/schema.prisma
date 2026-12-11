@@ -14,8 +14,8 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  password Password?
-  charts   Chart[]
+  password  Password?
+  scenarios Scenario[]
 }
 
 model Password {
@@ -25,55 +25,83 @@ model Password {
   userId String @unique
 }
 
-model Chart {
-  id          String @id @default(cuid())
-  name        String
-  startDate   DateTime
-  stopDate    DateTime
-  savings     Int
-  streams     Stream[]
-  moments     Moment[]
+// Vocabulary follows GLOSSARY.md. Every time-related value is an integer Year.
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+model Scenario {
+  id              String  @id @default(cuid())
+  name            String
+  firstYear       Int
+  lastYear        Int
+  startingBalance Int
+  shared          Boolean @default(false)
 
-  creator     User   @relation(fields: [creatorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  creatorId   String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  ownerId String
+
+  people  Person[]
+  moments Moment[]
+  streams Stream[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
-model Stream {
-  id            String @id @default(cuid())
-  name          String 
-  color         String
-  amountPerYr   Int
-  isIncome      Boolean
-  streamBoundary String
-  startDate     DateTime?
-  stopDate      DateTime?
-  startMoment   Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  startMomentId String?
-  stopMoment    Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  stopMomentId  String?
-  setDuration   Int?
+model Person {
+  id        String @id @default(cuid())
+  name      String
+  birthYear Int
 
-  chart       Chart @relation(fields: [chartId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  chartId     String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  scenarioId String
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Moment {
-  id          String @id @default(cuid())
-  name        String 
-  date        DateTime
+  id    String @id @default(cuid())
+  name  String
+  /// A palette name, shared with Streams.
+  color String
+  year  Int
 
-  chart       Chart @relation(fields: [chartId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  chartId     String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  scenarioId String
 
   streamStarts Stream[] @relation("StartMoment")
   streamStops  Stream[] @relation("StopMoment")
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A Stream's start and stop are each a kind ("year", "moment" or "length")
+/// plus the one value column for that kind; the other two stay null.
+model Stream {
+  id            String @id @default(cuid())
+  name          String
+  /// A palette name, shared with Moments.
+  color         String
+  /// "income" or "expense".
+  direction     String
+  /// Never negative: direction says which way the money flows.
+  amountPerYear Int
+
+  startKind     String
+  startYear     Int?
+  startMoment   Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  startMomentId String?
+  startLength   Int?
+
+  stopKind     String
+  stopYear     Int?
+  stopMoment   Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  stopMomentId String?
+  stopLength   Int?
+
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  scenarioId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

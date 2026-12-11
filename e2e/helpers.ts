@@ -8,30 +8,31 @@ import { createUserSession } from "~/session.server";
 export { deleteUserByEmail } from "~/models/user.server";
 
 /**
- * Creates a minimal chart with one income stream for a user, directly in
+ * Creates a minimal Scenario with one Income Stream for a user, directly in
  * the database. Deleted automatically when the user is deleted (cascade).
  */
-export async function createDemoChart(userEmail: string, name: string) {
+export async function createDemoScenario(userEmail: string, name: string) {
   const user = await prisma.user.findUniqueOrThrow({
     where: { email: userEmail },
   });
-  return prisma.chart.create({
+  return prisma.scenario.create({
     data: {
       name,
-      startDate: "2024-01-01T00:00:00-00:00",
-      stopDate: "2030-01-01T00:00:00-00:00",
-      savings: 1000,
-      creatorId: user.id,
+      firstYear: 2024,
+      lastYear: 2030,
+      startingBalance: 1000,
+      ownerId: user.id,
       streams: {
         create: [
           {
             name: "Salary",
-            amountPerYr: 50000,
-            isIncome: true,
+            amountPerYear: 50000,
+            direction: "income",
             color: "SKY_BLUE",
-            streamBoundary: "Date_to_Date",
-            startDate: "2024-01-01T00:00:00-00:00",
-            stopDate: "2030-01-01T00:00:00-00:00",
+            startKind: "year",
+            startYear: 2024,
+            stopKind: "year",
+            stopYear: 2030,
           },
         ],
       },

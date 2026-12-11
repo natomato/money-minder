@@ -11,17 +11,18 @@ import {
 } from "react-router";
 import invariant from "tiny-invariant";
 
-import { getChart } from "~/models/chart.server";
+import { getScenario } from "~/models/scenario.server";
 import { shorten } from "~/utils";
-import { CHART_COLORS, standardColor } from "~/utils/chart";
+import type { PaletteColor } from "~/utils/palette";
+import { PALETTE_CLASSES, paletteColor } from "~/utils/palette";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
-  invariant(params.chartId, "chartId not found");
-  const { chart } = await getChart(params.chartId);
-  if (!chart) {
+  invariant(params.scenarioId, "scenarioId not found");
+  const { scenario } = await getScenario(params.scenarioId);
+  if (!scenario) {
     throw new Response("Not Found", { status: 404 });
   }
-  return data({ chart });
+  return data({ scenario });
 };
 
 const MQ = {
@@ -121,12 +122,11 @@ function pickEveryFew(list: string[], spaceAvailable: number): string[] {
   });
 }
 
-type ChartColor = keyof typeof CHART_COLORS;
 interface BarProps {
   row: number;
   gridStart: number;
   gridStop: number;
-  color: ChartColor;
+  color: PaletteColor;
   name: string;
   id: string;
 }
@@ -141,7 +141,7 @@ function Bar({ gridStart, gridStop, row, color, name, id }: BarProps) {
     gridColumnEnd: -1,
     gridRow: row,
   };
-  const barColor = color ? CHART_COLORS[color] : "";
+  const barColor = color ? PALETTE_CLASSES[color] : "";
   const classNames = `place-items-center text-sm min-h-8 flex rounded ${barColor}`;
   return (
     <>
@@ -185,22 +185,22 @@ const Grid: React.FC<PropsWithChildren<GridProps>> = ({
 };
 
 type NoRowBarProps = Omit<BarProps, "row">;
-export default function ChartDetailsPage() {
-  const { chart } = useLoaderData<typeof loader>();
+export default function ChartPage() {
+  const { scenario } = useLoaderData<typeof loader>();
 
-  const gridCols = chart.years.length;
-  const firstChartYear = chart.years[0];
+  const gridCols = scenario.years.length;
+  const firstYear = scenario.years[0];
   //TODO: get the vw in a clientLoader or useEffect, because browser only
   const vw = MQ.PHONE_MAX;
 
-  const bars = chart.streams.map(({ stream, spanInTimeline }) => {
+  const bars = scenario.streams.map(({ stream, spanInTimeline }) => {
     const { id, name, color } = stream.record;
     // CSS grid columns are 1-based with an exclusive end; 0 hides the bar.
     const gridStart = spanInTimeline
-      ? spanInTimeline.firstYear - firstChartYear + 1
+      ? spanInTimeline.firstYear - firstYear + 1
       : 0;
     const gridStop = spanInTimeline
-      ? spanInTimeline.lastYear - firstChartYear + 2
+      ? spanInTimeline.lastYear - firstYear + 2
       : 0;
 
     return {
@@ -209,7 +209,7 @@ export default function ChartDetailsPage() {
         gridStart,
         gridStop,
         name,
-        color: standardColor(color, name),
+        color: paletteColor(color, `Stream ${name}`),
         id,
       },
     };
@@ -233,7 +233,7 @@ export default function ChartDetailsPage() {
   return (
     <main className="m-4 flex flex-col">
       <h1 className="mb-4 text-2xl">
-        <NavLink to={`./streams`}>{chart.name}</NavLink>
+        <NavLink to=".">{scenario.name}</NavLink>
       </h1>
       <section className="h-80 w-full font-sans text-2xl">
         <Grid rows={incomes.length} cols={gridCols}>
@@ -241,7 +241,7 @@ export default function ChartDetailsPage() {
             <Bar {...income} row={index + 1} key={shorten(income.id)} />
           ))}
         </Grid>
-        <XAxis units={chart.years} vw={vw} />
+        <XAxis units={scenario.years} vw={vw} />
         <Grid rows={expenses.length} cols={gridCols}>
           {expenses.map((expense, index) => (
             <Bar {...expense} row={index + 1} key={shorten(expense.id)} />
@@ -265,7 +265,7 @@ export function ErrorBoundary() {
   }
 
   if (error.status === 404) {
-    return <div>Note not found</div>;
+    return <div>Scenario not found</div>;
   }
 
   return <div>An unexpected error occurred: {error.statusText}</div>;

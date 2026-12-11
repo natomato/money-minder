@@ -44,11 +44,14 @@ The database seed script creates a new user with some data you can use to get st
 - Password: `aliceiscool`
 
 Then change the url:
-http://localhost:3000/charts/
+http://localhost:3000/scenarios/
 
 ### Relevant code:
 
-Money Minder charts income and expense streams over time. The main functionality is creating users, logging in and out, and viewing/editing charts and their streams.
+Money Minder charts Income and Expense Streams over time. The main functionality is creating users, logging in and out, and viewing Scenarios on their Chart and editing their Streams.
+
+- Scenarios, their Moments and Streams [./app/models/scenario.server.ts](./app/models/scenario.server.ts)
+- the Scenario projection (Yearly Amounts and Balance) [./app/scenario/projection.ts](./app/scenario/projection.ts)
 
 - creating users, and logging in and out [./app/models/user.server.ts](./app/models/user.server.ts)
 - user sessions, and verifying them [./app/session.server.ts](./app/session.server.ts)

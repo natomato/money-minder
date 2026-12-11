@@ -6,11 +6,10 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-// Keep STREAM_COLORS in sync with app/utils/chart.ts; STREAM_BOUNDARY matches the
-// boundary strings the temporary adapter in app/models/chart.server.ts reads.
-// Duplicated here so the seed has no dependency on app source, which is not
-// shipped in the production image.
-const STREAM_COLORS = {
+// Keep PALETTE in sync with app/utils/palette.ts. Duplicated here so the seed
+// has no dependency on app source, which is not shipped in the production
+// image.
+const PALETTE = {
   SKY_BLUE: "SKY_BLUE",
   PURPLE: "PURPLE",
   RED: "RED",
@@ -18,17 +17,6 @@ const STREAM_COLORS = {
   ORANGE: "ORANGE",
   YELLOW: "YELLOW",
   DEFAULT: "DEFAULT",
-};
-
-const STREAM_BOUNDARY = {
-  Date_to_Date: "Date_to_Date",
-  Date_to_Moment: "Date_to_Moment",
-  Date_to_Duration: "Date_to_Duration",
-  Moment_to_Date: "Moment_to_Date",
-  Moment_to_Moment: "Moment_to_Moment",
-  Moment_to_Duration: "Moment_to_Duration",
-  Duration_to_Date: "Duration_to_Date",
-  Duration_to_Moment: "Duration_to_Moment",
 };
 
 const prisma = new PrismaClient();
@@ -63,109 +51,110 @@ async function seed() {
   const alice = await generateUser("alice");
   await generateUser("bob");
 
-  const chartNoPension = await prisma.chart.create({
+  const scenario = await prisma.scenario.create({
     data: {
-      id: "demo123",
       name: "Living without the Pension",
-      startDate: "2024-01-01T00:00:00-00:00",
-      stopDate: "2040-01-01T00:00:00-00:00",
-      savings: 200000,
-      creatorId: alice.id,
+      firstYear: 2024,
+      lastYear: 2040,
+      startingBalance: 200000,
+      ownerId: alice.id,
+      people: {
+        create: [
+          { name: "Alice", birthYear: 1952 },
+          { name: "Bob", birthYear: 1950 },
+        ],
+      },
     },
   });
+  const scenarioId = scenario.id;
 
-  const momentRIPBob = await prisma.moment.create({
-    data: {
-      name: "RIP Bob",
-      date: "2025-01-01T00:00:00-00:00",
-      chartId: chartNoPension.id,
-    },
+  const bobDies = await prisma.moment.create({
+    data: { name: "RIP Bob", year: 2025, color: PALETTE.RED, scenarioId },
   });
 
   const landSale = await prisma.moment.create({
     data: {
       name: "Cleveland Sold",
-      date: "2026-01-01T00:00:00-00:00",
-      chartId: chartNoPension.id,
+      year: 2026,
+      color: PALETTE.SKY_BLUE,
+      scenarioId,
     },
   });
 
-  // landRevenue
+  // A one-off amount: starts and stops at the same Moment, so one Year.
   await prisma.stream.create({
     data: {
       name: "Cleveland Sale",
-      amountPerYr: 80000,
-      isIncome: true,
-      color: STREAM_COLORS.SKY_BLUE,
-      streamBoundary: STREAM_BOUNDARY.Moment_to_Moment,
+      amountPerYear: 80000,
+      direction: "income",
+      color: PALETTE.SKY_BLUE,
+      startKind: "moment",
       startMomentId: landSale.id,
+      stopKind: "moment",
       stopMomentId: landSale.id,
-      chartId: chartNoPension.id,
+      scenarioId,
     },
   });
 
-  // loanPayments
+  // The buyer pays off the land over 8 Years from the sale.
   await prisma.stream.create({
     data: {
       name: "Loan Payments",
-      amountPerYr: 36000,
-      isIncome: true,
-      color: STREAM_COLORS.RED,
-      streamBoundary: STREAM_BOUNDARY.Moment_to_Duration,
+      amountPerYear: 36000,
+      direction: "income",
+      color: PALETTE.RED,
+      startKind: "moment",
       startMomentId: landSale.id,
-      setDuration: 7,
-      chartId: chartNoPension.id,
+      stopKind: "length",
+      stopLength: 8,
+      scenarioId,
     },
   });
 
-  //pension
   await prisma.stream.create({
     data: {
       name: "Pension",
-      amountPerYr: 80000,
-      isIncome: true,
-      color: STREAM_COLORS.PURPLE,
-      streamBoundary: STREAM_BOUNDARY.Date_to_Moment,
-      startDate: "2024-01-01T00:00:00-00:00",
-      stopMomentId: momentRIPBob.id,
-      chartId: chartNoPension.id,
+      amountPerYear: 80000,
+      direction: "income",
+      color: PALETTE.PURPLE,
+      startKind: "year",
+      startYear: 2024,
+      stopKind: "moment",
+      stopMomentId: bobDies.id,
+      scenarioId,
     },
   });
 
-  // currentlivExp
-  // This one is tricky. The current liv expenses for 2 people goes until the first person dies, could be Alice or Bob
-  // I could create a new type of derived moment, RIP_1st_person, whose value updates based on who dies first.
+  // Living Expenses for two people really run until the first Person dies,
+  // which a Calculated Moment ("earliest of") will model.
   await prisma.stream.create({
     data: {
       name: "Living Expenses",
-      amountPerYr: -60000,
-      isIncome: false,
-      color: STREAM_COLORS.ORANGE,
-      streamBoundary: STREAM_BOUNDARY.Date_to_Date,
-      startDate: "2024-01-01T00:00:00-00:00",
-      stopDate: "2040-01-01T00:00:00-00:00",
-      chartId: chartNoPension.id,
+      amountPerYear: 60000,
+      direction: "expense",
+      color: PALETTE.ORANGE,
+      startKind: "year",
+      startYear: 2024,
+      stopKind: "year",
+      stopYear: 2040,
+      scenarioId,
     },
   });
 
-  // ltcExpense
+  // The last 3 Years of Bob's life.
   await prisma.stream.create({
     data: {
       name: "Bob's Long Term Care Expenses",
-      amountPerYr: -120000,
-      isIncome: false,
-      color: STREAM_COLORS.GREEN,
-      streamBoundary: STREAM_BOUNDARY.Duration_to_Moment,
-      setDuration: 2,
-      stopMomentId: momentRIPBob.id,
-      chartId: chartNoPension.id,
+      amountPerYear: 120000,
+      direction: "expense",
+      color: PALETTE.GREEN,
+      startKind: "length",
+      startLength: 3,
+      stopKind: "moment",
+      stopMomentId: bobDies.id,
+      scenarioId,
     },
   });
-
-  //Missing Examples
-  // Date_to_Duration
-  // Duration_to_Date
-  // Moment_to_Date
 
   console.log(`Database has been seeded. 🌱`);
 }

@@ -2,28 +2,25 @@ import type { LoaderFunctionArgs } from "react-router";
 import { data, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
-import { getChart } from "~/models/chart.server";
+import { getScenario } from "~/models/scenario.server";
 import { shorten } from "~/utils";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
-  invariant(params.chartId, "chartId not found");
-  const { chart } = await getChart(params.chartId);
-  if (!chart) {
+  invariant(params.scenarioId, "scenarioId not found");
+  const { scenario } = await getScenario(params.scenarioId);
+  if (!scenario) {
     throw new Response("Not Found", { status: 404 });
   }
-  return data({ chart });
+  return data({ scenario });
 };
 
-export default function ChartBalanceSheet() {
-  const { chart } = useLoaderData<typeof loader>();
+export default function BalancePanel() {
+  const { scenario } = useLoaderData<typeof loader>();
 
   return (
-    <section id="balance-sheet" className="">
-      <h1 className="text-2xl">Balance Sheet</h1>
-      <div>
-        <p>Todo: Add Chart</p>
-      </div>
-      <RowTotals totals={chart.yearly.map((y) => y.netChange)} />
+    <section id="balance" className="">
+      <h2 className="text-2xl">Balance</h2>
+      <RowTotals totals={scenario.yearly.map((y) => y.netChange)} />
     </section>
   );
 }

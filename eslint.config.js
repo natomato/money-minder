@@ -63,6 +63,23 @@ export default tseslint.config(
     },
   },
 
+  // Domain language (GLOSSARY.md): keep the retired vocabulary out of the code.
+  // ErrorBoundary is React Router's export name, not the old Stream boundary.
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(Identifier, JSXIdentifier)[name=/duration|(?<!error)boundary|savings/i]",
+          message:
+            "Use the GLOSSARY.md terms: Length (not Duration), Anchor (not boundary), Balance or Starting Balance (not savings).",
+        },
+      ],
+    },
+  },
+
   // Typescript
   {
     files: ["**/*.{ts,tsx}"],

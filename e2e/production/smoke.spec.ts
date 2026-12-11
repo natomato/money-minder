@@ -16,18 +16,18 @@ test.describe("production smoke tests", () => {
     expect(res.status()).toBe(200);
   });
 
-  test("smoke user can log in and reach charts", async ({ page }) => {
+  test("smoke user can log in and reach their Scenarios", async ({ page }) => {
     if (!email || !password) {
       throw new Error("SMOKE_USER_EMAIL and SMOKE_USER_PASSWORD must be set");
     }
 
-    await page.goto("/login?redirectTo=/charts");
+    await page.goto("/login?redirectTo=/scenarios");
 
     await page.getByRole("textbox", { name: /email/i }).fill(email);
     await page.getByLabel(/password/i).fill(password);
     await page.getByRole("button", { name: /log in/i }).click();
 
-    await page.waitForURL("**/charts");
+    await page.waitForURL("**/scenarios");
     await expect(
       page.getByRole("link", { name: /financial planner/i }),
     ).toBeVisible();
