@@ -3,19 +3,13 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { data, Form, useActionData, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
-import { getChart, updateStream } from "~/models/chart.server";
+import { getStream, updateStream } from "~/models/chart.server";
 import type { StreamColor } from "~/utils/chart";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   invariant(params.streamId, "streamId not found");
   invariant(params.chartId, "chartId not found");
-  const { chart } = await getChart(params.chartId);
-  if (!chart) {
-    throw new Response("Chart Not Found", { status: 404 });
-  }
-  const stream = chart.streamsWithData.find(
-    (stream) => stream.id === params.streamId,
-  );
+  const stream = await getStream(params.chartId, params.streamId);
   if (!stream) {
     throw new Response("Income or Expense Stream Not Found", { status: 404 });
   }

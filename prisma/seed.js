@@ -6,7 +6,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-// Keep in sync with STREAM_COLORS / STREAM_BOUNDARY in app/utils/chart.ts.
+// Keep STREAM_COLORS in sync with app/utils/chart.ts; STREAM_BOUNDARY matches the
+// boundary strings the temporary adapter in app/models/chart.server.ts reads.
 // Duplicated here so the seed has no dependency on app source, which is not
 // shipped in the production image.
 const STREAM_COLORS = {

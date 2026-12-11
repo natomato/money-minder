@@ -13,7 +13,7 @@ import invariant from "tiny-invariant";
 
 import { getChart } from "~/models/chart.server";
 import { shorten } from "~/utils";
-import { CHART_COLORS } from "~/utils/chart";
+import { CHART_COLORS, standardColor } from "~/utils/chart";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   invariant(params.chartId, "chartId not found");
@@ -188,17 +188,31 @@ type NoRowBarProps = Omit<BarProps, "row">;
 export default function ChartDetailsPage() {
   const { chart } = useLoaderData<typeof loader>();
 
-  const gridCols = chart.xAxis.length;
+  const gridCols = chart.years.length;
+  const firstChartYear = chart.years[0];
   //TODO: get the vw in a clientLoader or useEffect, because browser only
   const vw = MQ.PHONE_MAX;
 
-  const bars = chart.streamsWithData.map((stream) => {
-    const { startIndex, stopIndex, name, color, isIncome, id } = stream;
+  const bars = chart.streams.map(({ stream, spanInTimeline }) => {
+    const { id, name, color } = stream.record;
+    // CSS grid columns are 1-based with an exclusive end; 0 hides the bar.
+    const gridStart = spanInTimeline
+      ? spanInTimeline.firstYear - firstChartYear + 1
+      : 0;
+    const gridStop = spanInTimeline
+      ? spanInTimeline.lastYear - firstChartYear + 2
+      : 0;
 
-    const gridStart = stopIndex ? startIndex + 1 : 0;
-    const gridStop = stopIndex ? stopIndex + 2 : 0;
-
-    return { isIncome, props: { gridStart, gridStop, name, color, id } };
+    return {
+      isIncome: stream.direction === "income",
+      props: {
+        gridStart,
+        gridStop,
+        name,
+        color: standardColor(color, name),
+        id,
+      },
+    };
   });
   interface AccumulatorType {
     incomes: NoRowBarProps[];
@@ -227,7 +241,7 @@ export default function ChartDetailsPage() {
             <Bar {...income} row={index + 1} key={shorten(income.id)} />
           ))}
         </Grid>
-        <XAxis units={chart.xAxis} vw={vw} />
+        <XAxis units={chart.years} vw={vw} />
         <Grid rows={expenses.length} cols={gridCols}>
           {expenses.map((expense, index) => (
             <Bar {...expense} row={index + 1} key={shorten(expense.id)} />

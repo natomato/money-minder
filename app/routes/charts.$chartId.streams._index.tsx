@@ -23,7 +23,7 @@ export default function ChartBalanceSheet() {
       <div>
         <p>Todo: Add Chart</p>
       </div>
-      <RowTotals totals={chart.totals} />
+      <RowTotals totals={chart.yearly.map((y) => y.netChange)} />
     </section>
   );
 }
