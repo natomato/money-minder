@@ -30,10 +30,10 @@ jobs:
           cache-dependency-path: ./package.json
           node-version: 22
 
-      - name: 📥 Install deps
+      - name: 💾 Install deps
         run: npm install
 
-      - name: 🔬 Lint
+      - name: 🪡 Lint
         run: npm run lint
 
   typecheck:
@@ -50,7 +50,7 @@ jobs:
           cache-dependency-path: ./package.json
           node-version: 22
 
-      - name: 📥 Install deps
+      - name: 💾 Install deps
         run: npm install
 
       - name: 🔎 Type check
@@ -70,7 +70,7 @@ jobs:
           cache-dependency-path: ./package.json
           node-version: 22
 
-      - name: 📥 Install deps
+      - name: 💾 Install deps
         run: npm install
 
       - name: ⚡ Run vitest
@@ -83,7 +83,7 @@ jobs:
       - name: ⬇️ Checkout repo
         uses: actions/checkout@v5
 
-      - name: 🏄 Copy test env vars
+      - name: 📝 Copy test env vars
         run: cp .env.example .env
 
       - name: ⎔ Setup node
@@ -93,7 +93,7 @@ jobs:
           cache-dependency-path: ./package.json
           node-version: 22
 
-      - name: 📥 Install deps
+      - name: 💾 Install deps
         run: npm install
 
       - name: 🛠 Setup Database
@@ -102,7 +102,7 @@ jobs:
       - name: 🎭 Install Playwright browsers
         run: npx playwright install chromium --with-deps
 
-      - name: ⚙️ Build
+      - name: 🏗️ Build
         run: npm run build
 
       - name: 🎭 Playwright run
@@ -120,7 +120,7 @@ jobs:
   # staging for testing) -> PR `dev` -> `main` -> production deploy, which
   # waits for approval via the `production` environment's required reviewers.
   deploy-staging:
-    name: 🚀 Deploy Staging
+    name: 🔬 Deploy Staging
     runs-on: ubuntu-latest
     needs: [lint, typecheck, vitest, playwright]
     if: ${{ github.ref == 'refs/heads/dev' && github.event_name == 'push' }}
@@ -139,7 +139,7 @@ jobs:
       - name: 🎈 Setup Fly
         uses: superfly/flyctl-actions/setup-flyctl@v1
 
-      - name: 🚀 Deploy Staging
+      - name: 🔬 Deploy Staging
         run: flyctl deploy --remote-only --build-arg COMMIT_SHA=${{ github.sha }} --app ${{ steps.app_name.outputs.value }}-staging
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGING }}
@@ -159,7 +159,7 @@ jobs:
           cache-dependency-path: ./package.json
           node-version: 22
 
-      - name: 📥 Install deps
+      - name: 💾 Install deps
         run: npm install
 
       - name: 🎭 Install Playwright browsers
