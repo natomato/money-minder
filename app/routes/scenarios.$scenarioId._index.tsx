@@ -20,18 +20,19 @@ export default function BalancePanel() {
   return (
     <section id="balance" className="">
       <h2 className="text-2xl">Balance</h2>
-      <RowTotals totals={scenario.yearly.map((y) => y.netChange)} />
+      <YearlyValues values={scenario.yearly.map((y) => y.balance)} />
     </section>
   );
 }
 
-function RowTotals({ totals }: { totals: number[] }) {
+/** One cell per Year of the timeline. */
+function YearlyValues({ values }: { values: number[] }) {
   const columns = {
-    gridTemplateColumns: `repeat(${totals.length}, minmax(0, 1fr))`,
+    gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))`,
   };
   return (
     <div className="grid" style={columns}>
-      {totals.map((value, index) => {
+      {values.map((value, index) => {
         return (
           <div
             className="grid min-h-8 place-items-center rounded border border-solid border-slate-300 text-xs"

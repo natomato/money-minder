@@ -4,6 +4,7 @@ import { data, Form, useActionData, useLoaderData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { getStream, updateStream } from "~/models/scenario.server";
+import type { StreamInput } from "~/scenario/projection";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   invariant(params.streamId, "streamId not found");
@@ -28,7 +29,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     errors.name = "Name is required";
   }
   if (direction !== "income" && direction !== "expense") {
-    errors.amount = "Choose Income or Expense";
+    errors.direction = "Choose Income or Expense";
   }
   if (typeof amount !== "string" || !/^\d+$/.test(amount)) {
     errors.amount = "Amount must be a whole number of dollars, 0 or more";
@@ -42,7 +43,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       id: params.streamId,
       scenarioId: params.scenarioId,
       name: (name as string).trim(),
-      direction: direction as "income" | "expense",
+      direction: direction as StreamInput["direction"],
       amountPerYear: Number(amount),
     });
     return data({ errors: undefined }, { status: 200 });
@@ -57,6 +58,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
 interface ActionErrors {
   name?: string;
+  direction?: string;
   amount?: string;
   form?: string;
 }
@@ -113,6 +115,9 @@ export default function StreamEditor() {
               <option value="expense">Expense</option>
             </select>
           </label>
+          {errors?.direction ? (
+            <div className="pt-1 text-red-700">{errors.direction}</div>
+          ) : null}
           <label className="flex w-full flex-col gap-1">
             <span>Amount per Year: </span>
             <input

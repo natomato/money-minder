@@ -74,6 +74,8 @@ ALTER TABLE "new_Moment" RENAME TO "Moment";
 -- Duration covered one Year more than its value, so Length = Duration + 1.
 -- An end that can't be read becomes a Moment end with no Moment, which the
 -- projection shows as an Invalid Stream, as it did before.
+-- Amounts become non-negative: some old Expenses were stored as negative
+-- numbers, which counted them the wrong way; direction now gives the sign.
 CREATE TABLE "new_Stream" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
