@@ -36,6 +36,7 @@ _Avoid_: Net worth (that would also count assets and debts, which aren't modelle
 
 **Year**:
 The smallest unit of time. Anything that happens within a calendar year occupies that one Year on the timeline.
+_Avoid_: Date
 
 **Moment**:
 A named life event fixed to a Year (e.g. "Bob dies", "Retire"), which Streams can be anchored to so that moving the Moment moves every Stream tied to it.
@@ -54,8 +55,8 @@ The amount a Stream contributes in each Year of the timeline. Always calculated 
 _Avoid_: Stream data, values
 
 **Anchor**:
-What fixes the Year a Stream starts or stops: a specific Date, or a Moment. Each Stream has a start and a stop, and at least one of them must be an Anchor.
-_Avoid_: Boundary, stream boundary
+What fixes the Year a Stream starts or stops: a specific Year, or a Moment. Each Stream has a start and a stop, and at least one of them must be an Anchor.
+_Avoid_: Boundary, stream boundary, Date
 
 **Length**:
 How many Years a Stream lasts, counting its first Year. It can replace either the start or the stop Anchor, but not both. A Length of 1 is exactly one Year.
