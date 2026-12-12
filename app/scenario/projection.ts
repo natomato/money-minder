@@ -6,7 +6,7 @@
 export type Anchor =
   { kind: "year"; year: number } | { kind: "moment"; momentId: string };
 
-/** How many Years a Stream lasts, counting its first Year; replaces one end. */
+/** How many Years a Stream lasts, counting its first Year; replaces the start or the stop Anchor. */
 export interface Length {
   kind: "length";
   years: number;
@@ -137,14 +137,16 @@ function clipToTimeline(
   return firstYear <= lastYear ? { firstYear, lastYear } : null;
 }
 
-/** The Years a Stream's ends resolve to, or null if an end can't be resolved. */
+/** The Years a Stream's start and stop resolve to, or null if either can't be. */
 function resolveYears(
   { start, stop }: StreamInput,
   momentYears: Map<string, number>,
 ): YearSpan | null {
-  const anchorYear = (end: Anchor | Length): number | undefined => {
-    if (end.kind === "year") return end.year;
-    if (end.kind === "moment") return momentYears.get(end.momentId);
+  const anchorYear = (startOrStop: Anchor | Length): number | undefined => {
+    if (startOrStop.kind === "year") return startOrStop.year;
+    if (startOrStop.kind === "moment") {
+      return momentYears.get(startOrStop.momentId);
+    }
     return undefined;
   };
   if (start.kind === "length") {

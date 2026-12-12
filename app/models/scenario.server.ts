@@ -55,7 +55,7 @@ export function getScenariosByOwner(ownerId: User["id"]) {
   });
 }
 
-/** Changes a Stream's name, direction and yearly amount; its ends are kept. */
+/** Changes a Stream's name, direction and yearly amount; its start and stop are kept. */
 export function updateStream({
   id,
   scenarioId,
@@ -84,13 +84,13 @@ function toScenarioInput(
       id: stream.id,
       direction: stream.direction === "income" ? "income" : "expense",
       amountPerYear: stream.amountPerYear,
-      start: toStreamEnd(
+      start: toStartOrStop(
         stream.startKind,
         stream.startYear,
         stream.startMomentId,
         stream.startLength,
       ),
-      stop: toStreamEnd(
+      stop: toStartOrStop(
         stream.stopKind,
         stream.stopYear,
         stream.stopMomentId,
@@ -101,11 +101,12 @@ function toScenarioInput(
   };
 }
 
-// An end that can't be resolved: the projection reports a missing Moment as an
-// Invalid Stream, which is what a stored end with a missing value should be.
+// A start or stop that can't be resolved: the projection reports a missing
+// Moment as an Invalid Stream, which is what a stored start or stop with a
+// missing value should be.
 const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
 
-function toStreamEnd(
+function toStartOrStop(
   kind: string,
   year: number | null,
   momentId: Moment["id"] | null,

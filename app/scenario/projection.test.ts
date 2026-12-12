@@ -273,7 +273,7 @@ test("a Scenario with no Streams has a flat Balance equal to the Starting Balanc
   ]);
 });
 
-test("a Stream with a Length on both ends is an Invalid Stream", () => {
+test("a Stream with a Length for both its start and stop is an Invalid Stream", () => {
   const projection = projectScenario(
     scenario({
       streams: [
@@ -335,7 +335,7 @@ test.each([
     covered: [0, 0, 0, 100, 100],
   },
 ] as const)(
-  "a Stream from $combination covers the Years its ends resolve to",
+  "a Stream from $combination covers the Years its start and stop resolve to",
   ({ start, stop, covered }) => {
     const projection = projectScenario(
       scenario({

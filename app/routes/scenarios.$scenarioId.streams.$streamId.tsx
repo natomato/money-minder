@@ -150,8 +150,8 @@ export default function StreamEditor() {
           </p>
         </div>
 
-        <p>Start: {describeEnd("start", stream)}</p>
-        <p>Stop: {describeEnd("stop", stream)}</p>
+        <p>Start: {describeStartOrStop("start", stream)}</p>
+        <p>Stop: {describeStartOrStop("stop", stream)}</p>
 
         {errors?.form ? (
           <div className="pt-1 text-red-700">{errors.form}</div>
@@ -172,12 +172,15 @@ export default function StreamEditor() {
 
 type LoadedStream = ReturnType<typeof useLoaderData<typeof loader>>["stream"];
 
-/** How one end of a Stream is set, in glossary terms. */
-function describeEnd(end: "start" | "stop", stream: LoadedStream): string {
-  const kind = end === "start" ? stream.startKind : stream.stopKind;
-  const year = end === "start" ? stream.startYear : stream.stopYear;
-  const moment = end === "start" ? stream.startMoment : stream.stopMoment;
-  const length = end === "start" ? stream.startLength : stream.stopLength;
+/** How a Stream's start or stop is set, in glossary terms. */
+function describeStartOrStop(
+  which: "start" | "stop",
+  stream: LoadedStream,
+): string {
+  const kind = which === "start" ? stream.startKind : stream.stopKind;
+  const year = which === "start" ? stream.startYear : stream.stopYear;
+  const moment = which === "start" ? stream.startMoment : stream.stopMoment;
+  const length = which === "start" ? stream.startLength : stream.stopLength;
   if (kind === "year" && year !== null) return `Year ${year}`;
   if (kind === "moment" && moment) {
     return `Moment "${moment.name}" (${moment.year})`;
