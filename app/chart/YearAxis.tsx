@@ -1,13 +1,21 @@
-// The Year axis of the Streams panel, with every Moment as a dot at its Year.
+// The Year axis of the Streams panel, with every Moment as a dot at its Year:
+// filled for a Moment with a fixed Year, an open circle for a Calculated
+// Moment.
 import { chartColumns } from "~/chart/columns";
 import type { PaletteColor } from "~/utils/palette";
-import { PALETTE_CLASSES, paletteColor } from "~/utils/palette";
+import {
+  PALETTE_BORDER_CLASSES,
+  PALETTE_CLASSES,
+  paletteColor,
+} from "~/utils/palette";
 
 export interface ChartMoment {
   id: string;
   name: string;
   color: string;
-  year: number;
+  /** Null for a Calculated Moment that can't be resolved; it isn't drawn. */
+  year: number | null;
+  isCalculated: boolean;
 }
 
 const MQ = {
@@ -95,7 +103,12 @@ function MomentDot({ moment }: { moment: ChartMoment }) {
       aria-label={`${moment.name}, ${moment.year}`}
       title={`${moment.name}, ${moment.year}`}
       data-moment-id={moment.id}
-      className={`size-3.5 rounded-full border-2 border-white ${PALETTE_CLASSES[color]}`}
+      data-calculated={moment.isCalculated || undefined}
+      className={`size-3.5 rounded-full border-2 ${
+        moment.isCalculated
+          ? `bg-white ${PALETTE_BORDER_CLASSES[color]}`
+          : `border-white ${PALETTE_CLASSES[color]}`
+      }`}
     />
   );
 }

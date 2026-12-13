@@ -25,9 +25,31 @@ export interface YearSpan {
   lastYear: number;
 }
 
-export interface MomentInput {
+/** A Moment with a Year of its own. */
+export interface FixedMoment {
   id: string;
   year: number;
+}
+
+/** Which of its sources' Years a Calculated Moment takes. */
+export type CalculatedMomentRule = "earliest" | "latest";
+
+/**
+ * A Moment whose Year is the earliest or the latest Year of its sources.
+ * Sources are Moments with a fixed Year, so Calculated Moments never nest.
+ */
+export interface CalculatedMoment {
+  id: string;
+  rule: CalculatedMomentRule;
+  sourceIds: string[];
+}
+
+export type MomentInput = FixedMoment | CalculatedMoment;
+
+export function isCalculatedMoment(
+  moment: MomentInput,
+): moment is CalculatedMoment {
+  return "rule" in moment;
 }
 
 export interface PersonInput {
@@ -69,8 +91,16 @@ export interface YearProjection {
   balance: number;
 }
 
+export interface MomentProjection {
+  id: string;
+  /** The Moment's Year; null for a Calculated Moment with no fixed source. */
+  year: number | null;
+}
+
 export interface ScenarioProjection<S extends StreamInput = StreamInput> {
   years: number[];
+  /** Every Moment with its resolved Year, in the order given. */
+  moments: MomentProjection[];
   streams: StreamProjection<S>[];
   yearly: YearProjection[];
   /** Each Person's age in every Year, aligned with `years`. */
@@ -81,7 +111,11 @@ export function projectScenario<S extends StreamInput>(
   scenario: ScenarioInput<S>,
 ): ScenarioProjection<S> {
   const years = range(scenario.firstYear, scenario.lastYear);
-  const momentYears = new Map(scenario.moments.map((m) => [m.id, m.year]));
+  const moments = resolveMoments(scenario.moments);
+  const momentYears = new Map<string, number>();
+  for (const { id, year } of moments) {
+    if (year !== null) momentYears.set(id, year);
+  }
   const streams = scenario.streams.map((stream) => {
     const resolved = resolveYears(stream, momentYears);
     const firstYear = resolved?.firstYear ?? null;
@@ -125,7 +159,35 @@ export function projectScenario<S extends StreamInput>(
     ages: years.map((year) => year - person.birthYear),
   }));
 
-  return { years, streams, yearly, ages };
+  return { years, moments, streams, yearly, ages };
+}
+
+/**
+ * Moments resolve before Streams: a fixed Moment's Year is its own; a
+ * Calculated Moment's is the earliest or latest Year of its sources. A
+ * source that is missing or is itself calculated is ignored, so the result
+ * never depends on the order of Moments and can't loop.
+ */
+export function resolveMoments(moments: MomentInput[]): MomentProjection[] {
+  const fixedYears = new Map<string, number>();
+  for (const moment of moments) {
+    if (!isCalculatedMoment(moment)) fixedYears.set(moment.id, moment.year);
+  }
+  return moments.map((moment) => {
+    if (!isCalculatedMoment(moment)) {
+      return { id: moment.id, year: moment.year };
+    }
+    const sourceYears = moment.sourceIds.flatMap((id) => {
+      const year = fixedYears.get(id);
+      return year === undefined ? [] : [year];
+    });
+    if (sourceYears.length === 0) return { id: moment.id, year: null };
+    const year =
+      moment.rule === "earliest"
+        ? Math.min(...sourceYears)
+        : Math.max(...sourceYears);
+    return { id: moment.id, year };
+  });
 }
 
 function clipToTimeline(

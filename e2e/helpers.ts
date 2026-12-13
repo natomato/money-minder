@@ -121,3 +121,60 @@ export async function createScenarioWithMoment(userEmail: string) {
   });
   return { scenario, moment, stream };
 }
+
+/**
+ * Creates a Scenario (2024–2030) with the Moments "Alice dies" (2028) and
+ * "Bob dies" (2026), the Calculated Moment "First Person dies" (the earliest
+ * of the Moments given by `sourceNames`, both by default), and an Expense
+ * Stream "Care" that starts at "First Person dies" and stops in 2030.
+ */
+export async function createScenarioWithCalculatedMoment(
+  userEmail: string,
+  sourceNames: string[] = ["Alice dies", "Bob dies"],
+) {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { email: userEmail },
+  });
+  const scenario = await prisma.scenario.create({
+    data: {
+      name: "Later life",
+      firstYear: 2024,
+      lastYear: 2030,
+      startingBalance: 0,
+      ownerId: user.id,
+      moments: {
+        create: [
+          { name: "Alice dies", color: "RED", year: 2028 },
+          { name: "Bob dies", color: "PURPLE", year: 2026 },
+        ],
+      },
+    },
+    include: { moments: true },
+  });
+  const sources = scenario.moments.filter((m) => sourceNames.includes(m.name));
+  const calculated = await prisma.moment.create({
+    data: {
+      scenarioId: scenario.id,
+      name: "First Person dies",
+      color: "ORANGE",
+      rule: "earliest",
+      sources: {
+        create: sources.map((source) => ({ sourceMomentId: source.id })),
+      },
+    },
+  });
+  const stream = await prisma.stream.create({
+    data: {
+      scenarioId: scenario.id,
+      name: "Care",
+      amountPerYear: 20000,
+      direction: "expense",
+      color: "YELLOW",
+      startKind: "moment",
+      startMomentId: calculated.id,
+      stopKind: "year",
+      stopYear: 2030,
+    },
+  });
+  return { scenario, calculated, stream };
+}

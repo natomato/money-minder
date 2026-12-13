@@ -105,6 +105,7 @@ test.describe("Moments panel", () => {
     await row.getByLabel("Name").fill("Alice stops work");
     await row.getByLabel("Color").selectOption("GREEN");
     await row.getByRole("button", { name: "Save" }).click();
+    await expect(momentRow(page, "Alice stops work")).toBeVisible();
 
     await page.reload();
     const renamed = momentRow(page, "Alice stops work");

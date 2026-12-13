@@ -57,7 +57,10 @@ export default function ChartPage() {
       <StreamsPanel
         years={scenario.years}
         streams={streams}
-        moments={scenario.moments}
+        moments={scenario.moments.map((moment) => ({
+          ...moment,
+          isCalculated: moment.calculation !== null,
+        }))}
         people={scenario.people}
         ages={scenario.ages}
       />
