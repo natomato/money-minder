@@ -7,7 +7,7 @@ import { deleteUserByEmail, loginAsNewUser, testEmail } from "./helpers";
 
 /**
  * A Scenario from 2024 to 2033 with two People, one Moment, and Streams whose
- * ends are set every possible way, plus one Invalid Stream.
+ * ends are set every possible way, plus one Empty Stream.
  */
 async function createLayoutScenario(ownerId: string) {
   const scenario = await prisma.scenario.create({
@@ -67,9 +67,9 @@ async function createLayoutScenario(ownerId: string) {
         stopYear: 2033,
         scenarioId,
       },
-      // Stops before it starts: an Invalid Stream.
+      // Stops before it starts: an Empty Stream.
       {
-        name: "Broken Lease",
+        name: "Old Lease",
         direction: "expense",
         amountPerYear: 5000,
         color: "GREEN",
@@ -207,14 +207,14 @@ test.describe("the Chart", () => {
     await expect(pension.locator('[data-side="stop"]')).toHaveCount(0);
   });
 
-  test("shows an Invalid Stream, marked as invalid", async ({ page }) => {
-    const broken = stream(page, "Broken Lease");
-    await expect(
-      broken.getByRole("link", { name: "Broken Lease" }),
-    ).toBeVisible();
-    await expect(broken.getByTestId("stream-line")).toBeVisible();
-    await expect(broken.getByText("Invalid")).toBeVisible();
-    await expect(stream(page, "Rent").getByText("Invalid")).toHaveCount(0);
+  test("shows an Empty Stream by name only: no line, no warning", async ({
+    page,
+  }) => {
+    const empty = stream(page, "Old Lease");
+    await expect(empty.getByRole("link", { name: "Old Lease" })).toBeVisible();
+    await expect(empty.getByTestId("stream-line")).toHaveCount(0);
+    await expect(empty.locator("[data-end-cap]")).toHaveCount(0);
+    await expect(empty).toHaveText("Old Lease");
   });
 
   test("shows one labelled row of ages per Person beneath the Year axis", async ({

@@ -221,10 +221,7 @@ test.describe("Calculated Moments", () => {
 
     await page.reload();
     await expect(momentRow(page, "First Person dies")).toHaveCount(0);
-    // Not drawn as an Invalid Stream across the timeline: it starts in 2024.
-    await expect(streamOnChart(page, stream.id)).not.toHaveAttribute(
-      "data-invalid",
-    );
+    // No longer an Empty Stream: it's drawn from 2024.
     expect(await firstYearOnChart(page, stream.id)).toBe(2024);
   });
 });
