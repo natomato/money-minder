@@ -17,3 +17,5 @@ dev_notes.md
 
 # Claude Code personal settings
 .claude/settings.local.json
+/prisma/shadow.db
+/prisma/shadow.db-journal

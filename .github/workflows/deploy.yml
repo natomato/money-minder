@@ -59,6 +59,9 @@ jobs:
       - name: 🔎 Type check
         run: npm run typecheck --if-present
 
+      - name: 🧬 Schema matches migrations
+        run: npm run db:check
+
   vitest:
     name: ⚡ Vitest
     runs-on: ubuntu-latest

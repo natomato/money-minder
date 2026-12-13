@@ -12,6 +12,10 @@ Default five-role vocabulary: needs-triage, needs-info, ready-for-agent, ready-f
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Parallel worktrees
+
+Setting up a worktree, its Playwright port and schema changes across branches: `docs/agents/worktrees.md`.
+
 ## Verifying work in CI
 
 After committing a ticket's work to `dev`, push and watch the CI run until it finishes:
