@@ -14,6 +14,7 @@ import { prisma } from "~/db.server";
 import type { ScenarioStream } from "~/models/stored-scenario";
 import {
   SCENARIO_INCLUDE,
+  STREAM_ORDER,
   toCalculation,
   toEditableMoment,
   toEditableStream,
@@ -313,14 +314,19 @@ function streamDetails({
   return { color, direction, amountPerYear };
 }
 
-/** A Stream's Endpoints as stored: each is a kind plus that kind's column. */
+/**
+ * A Stream's Endpoints as stored: each is a kind plus that kind's column,
+ * and for an Anchor whether it is Inclusive (true for a Length, unused).
+ */
 function endColumns({ start, stop }: Pick<EditableStream, "start" | "stop">) {
   return {
     startKind: start.kind,
     startMomentId: start.kind === "moment" ? start.momentId : null,
+    startInclusive: start.kind === "moment" ? start.inclusive : true,
     startLength: start.kind === "length" ? start.years : null,
     stopKind: stop.kind,
     stopMomentId: stop.kind === "moment" ? stop.momentId : null,
+    stopInclusive: stop.kind === "moment" ? stop.inclusive : true,
     stopLength: stop.kind === "length" ? stop.years : null,
   };
 }
@@ -437,7 +443,7 @@ async function editScenario(
     where: { id: scenarioId },
     select: {
       moments: { include: { sources: true } },
-      streams: true,
+      streams: { orderBy: STREAM_ORDER },
     },
   });
   const before: EditableScenario = {

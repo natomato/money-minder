@@ -46,7 +46,7 @@ function stream(overrides: Partial<EditableStream> = {}): EditableStream {
   return {
     id: "pension",
     name: "Pension",
-    start: { kind: "moment", momentId: "now" },
+    start: { kind: "moment", momentId: "now", inclusive: true },
     stop: { kind: "length", years: 10 },
     ...overrides,
   };
@@ -206,19 +206,19 @@ test("deleting a Moment in use is refused, listing the Streams and Calculated Mo
   const alicesJob = stream({
     id: "alices-job",
     name: "Alice's job",
-    start: { kind: "moment", momentId: "now" },
-    stop: { kind: "moment", momentId: "move-to-ohio" },
+    start: { kind: "moment", momentId: "now", inclusive: true },
+    stop: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
   });
   const ohioRent = stream({
     id: "ohio-rent",
     name: "Ohio rent",
-    start: { kind: "moment", momentId: "move-to-ohio" },
-    stop: { kind: "moment", momentId: "bob-dies" },
+    start: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
+    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
   });
   const ohioTaxes = stream({
     id: "ohio-taxes",
     name: "Ohio taxes",
-    start: { kind: "moment", momentId: "move-to-ohio" },
+    start: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
     stop: { kind: "length", years: 10 },
   });
   const pension = stream();
@@ -246,7 +246,9 @@ test("deleting a Moment in use is refused, listing the Streams and Calculated Mo
 
 test("a Moment nothing uses can be deleted", () => {
   const retire = simple("retire", 2040);
-  const pension = stream({ stop: { kind: "moment", momentId: "bob-dies" } });
+  const pension = stream({
+    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+  });
 
   const result = deleteMoment(
     scenario({ moments: [retire, bobDies], streams: [pension] }),
@@ -272,7 +274,9 @@ test("deleting a Moment the Scenario doesn't have changes nothing", () => {
 });
 
 test("the uses of a Moment are the Streams anchored to it and the Calculated Moments it is a source of", () => {
-  const pension = stream({ stop: { kind: "moment", momentId: "bob-dies" } });
+  const pension = stream({
+    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+  });
   const salary = stream({ id: "salary", name: "Salary" });
 
   const uses = usesOfMoment(
@@ -326,7 +330,11 @@ test("a typed Year becomes a Simple Moment created for the Stream, named after t
         {
           id: "camper-loan",
           name: "Camper loan",
-          start: { kind: "moment", momentId: "camper-loan-starts" },
+          start: {
+            kind: "moment",
+            momentId: "camper-loan-starts",
+            inclusive: true,
+          },
           stop: { kind: "length", years: 7 },
         },
       ],
@@ -347,7 +355,7 @@ test("deleting a Stream deletes the Moment created for it (use case 3)", () => {
   const landSale = stream({
     id: "land-sale",
     name: "Land sale",
-    start: { kind: "moment", momentId: "sell-cleveland-land" },
+    start: { kind: "moment", momentId: "sell-cleveland-land", inclusive: true },
     stop: { kind: "length", years: 1 },
   });
   const before = scenario({
@@ -383,7 +391,7 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
       id: "camper-insurance",
       name: "Camper insurance",
       color: "BLUE",
-      start: { kind: "moment", momentId: "buy-camper" },
+      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
       stop: { kind: "typedYear", year: 2039 },
     },
     ids("sell-camper"),
@@ -402,7 +410,7 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
       id: "camper-purchase",
       name: "Camper purchase",
       color: "RED",
-      start: { kind: "moment", momentId: "buy-camper" },
+      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
       stop: { kind: "length", years: 1 },
     },
     ids(),
@@ -436,8 +444,8 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
 test("Moments the user created on their own stay when the last Stream using them is deleted", () => {
   const retire = { ...simple("retire", 2040), name: "Retire" };
   const pension = stream({
-    start: { kind: "moment", momentId: "retire" },
-    stop: { kind: "moment", momentId: "bob-dies" },
+    start: { kind: "moment", momentId: "retire", inclusive: true },
+    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
   });
 
   const after = deleteStream(
@@ -453,7 +461,7 @@ test("a Moment created for a Stream goes when the Stream is changed to no longer
   const salary = stream({
     id: "salary",
     name: "Salary",
-    stop: { kind: "moment", momentId: "salary-stops" },
+    stop: { kind: "moment", momentId: "salary-stops", inclusive: true },
   });
 
   const after = updateStream(
@@ -484,7 +492,7 @@ test("a Moment created for a Stream goes when the Stream is changed to no longer
       streams: [
         {
           ...salary,
-          stop: { kind: "moment", momentId: "salary-stops-2" },
+          stop: { kind: "moment", momentId: "salary-stops-2", inclusive: true },
         },
       ],
     }),
@@ -503,4 +511,253 @@ test("tidying up repeats, so a Moment created for a Stream goes with the Calcula
 
   expect(after).toEqual(scenario({ moments: [bobDies] }));
   expect(deletedMoments(before, after)).toEqual([sellCamper, lastUse]);
+});
+
+describe("the default for a new Anchor", () => {
+  /** The Inclusive choice of each Anchor in a Scenario, by Stream and side. */
+  function inclusiveChoices({ streams }: EditableScenario) {
+    return Object.fromEntries(
+      streams.flatMap(({ name, start, stop }) =>
+        (
+          [
+            ["start", start],
+            ["stop", stop],
+          ] as const
+        ).flatMap(([side, end]) =>
+          end.kind === "moment" ? [[`${name} ${side}`, end.inclusive]] : [],
+        ),
+      ),
+    );
+  }
+
+  const nowMoment = simple("now", 2026);
+
+  /** Use case 5: Duplex living creates "Move into duplex"; Current living links to it second, as its stop. */
+  function duplexHandover() {
+    const withDuplex = addStream(
+      scenario({ moments: [nowMoment, bobDies] }),
+      {
+        id: "duplex-living",
+        name: "Duplex living",
+        color: "GREEN",
+        start: { kind: "typedYear", year: 2031 },
+        stop: { kind: "moment", momentId: "bob-dies" },
+      },
+      ids("move-into-duplex"),
+    ) as EditableScenario;
+    return addStream(
+      withDuplex,
+      {
+        id: "current-living",
+        name: "Current living",
+        color: "BLUE",
+        start: { kind: "moment", momentId: "now" },
+        stop: { kind: "moment", momentId: "move-into-duplex" },
+      },
+      ids(),
+    ) as EditableScenario;
+  }
+
+  test("the first Stream linked to a Moment is Inclusive, and a later Stream on the opposite side is Exclusive (use case 5)", () => {
+    expect(inclusiveChoices(duplexHandover())).toEqual({
+      "Duplex living start": true,
+      "Duplex living stop": true,
+      "Current living start": true,
+      "Current living stop": false,
+    });
+  });
+
+  test("home nursing runs through the Moment it created, and the nursing home defaults to after it (use case 6)", () => {
+    const withHomeNursing = addStream(
+      scenario({ moments: [bobDies] }),
+      {
+        id: "home-nursing",
+        name: "Home nursing",
+        color: "GREEN",
+        start: { kind: "typedYear", year: 2033 },
+        stop: { kind: "typedYear", year: 2040 },
+      },
+      ids("bob-needs-home-nursing", "bob-moves-to-nursing-home"),
+    ) as EditableScenario;
+    const result = addStream(
+      withHomeNursing,
+      {
+        id: "nursing-home",
+        name: "Nursing home",
+        color: "RED",
+        start: { kind: "moment", momentId: "bob-moves-to-nursing-home" },
+        stop: { kind: "moment", momentId: "bob-dies" },
+      },
+      ids(),
+    ) as EditableScenario;
+
+    expect(inclusiveChoices(result)).toEqual({
+      "Home nursing start": true,
+      "Home nursing stop": true,
+      "Nursing home start": false,
+      "Nursing home stop": true,
+    });
+  });
+
+  test("Together runs through the first death, and Solo living defaults to after it (use case 11)", () => {
+    const lastDies = compared("last-dies", "latest", [
+      "alice-dies",
+      "bob-dies",
+    ]);
+    const withTogether = addStream(
+      scenario({
+        moments: [nowMoment, aliceDies, bobDies, firstDies, lastDies],
+      }),
+      {
+        id: "together",
+        name: "Together",
+        color: "BLUE",
+        start: { kind: "moment", momentId: "now" },
+        stop: { kind: "moment", momentId: "first-dies" },
+      },
+      ids(),
+    ) as EditableScenario;
+    const result = addStream(
+      withTogether,
+      {
+        id: "solo-living",
+        name: "Solo living",
+        color: "GREEN",
+        start: { kind: "moment", momentId: "first-dies" },
+        stop: { kind: "moment", momentId: "last-dies" },
+      },
+      ids(),
+    ) as EditableScenario;
+
+    expect(inclusiveChoices(result)).toEqual({
+      "Together start": true,
+      "Together stop": true,
+      "Solo living start": false,
+      "Solo living stop": true,
+    });
+  });
+
+  test("a later Stream on the same side as the first is Inclusive", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const pension = stream({
+      start: { kind: "moment", momentId: "retire", inclusive: true },
+    });
+
+    const result = addStream(
+      scenario({ moments: [retire], streams: [pension] }),
+      {
+        id: "annuity",
+        name: "Annuity",
+        color: "GREEN",
+        start: { kind: "moment", momentId: "retire" },
+        stop: { kind: "length", years: 10 },
+      },
+      ids(),
+    ) as EditableScenario;
+
+    expect(inclusiveChoices(result)).toEqual({
+      "Pension start": true,
+      "Annuity start": true,
+    });
+  });
+
+  test("a choice the owner makes replaces the default", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const salary = stream({
+      id: "salary",
+      name: "Salary",
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: { kind: "moment", momentId: "retire", inclusive: true },
+    });
+
+    const result = addStream(
+      scenario({ moments: [nowMoment, retire], streams: [salary] }),
+      {
+        id: "pension",
+        name: "Pension",
+        color: "GREEN",
+        start: { kind: "moment", momentId: "retire", inclusive: true },
+        stop: { kind: "typedYear", year: 2050, inclusive: false },
+      },
+      ids("pension-stops"),
+    ) as EditableScenario;
+
+    expect(inclusiveChoices(result)).toEqual({
+      "Salary start": true,
+      "Salary stop": true,
+      "Pension start": true,
+      "Pension stop": false,
+    });
+  });
+
+  test("an Anchor keeps its choice when the first Stream linked to its Moment is deleted", () => {
+    const afterDelete = deleteStream(
+      duplexHandover(),
+      "duplex-living",
+    ) as EditableScenario;
+    const currentLiving = afterDelete.streams[0];
+    // Saving Current living again without choosing keeps the stored choice,
+    // though it is now the only Stream linked to "Move into duplex".
+    const afterSave = updateStream(
+      afterDelete,
+      {
+        id: "current-living",
+        name: "Current living",
+        color: "BLUE",
+        start: { kind: "moment", momentId: "now" },
+        stop: { kind: "moment", momentId: "move-into-duplex" },
+      },
+      ids(),
+    ) as EditableScenario;
+
+    expect(currentLiving.stop).toEqual({
+      kind: "moment",
+      momentId: "move-into-duplex",
+      inclusive: false,
+    });
+    expect(inclusiveChoices(afterSave)).toEqual({
+      "Current living start": true,
+      "Current living stop": false,
+    });
+  });
+
+  test("relinking a Stream to another Moment gives that Anchor the default afresh", () => {
+    const moveToOhio = {
+      ...simple("move-to-ohio", 2030),
+      name: "Move to Ohio",
+    };
+    const alicesJob = stream({
+      id: "alices-job",
+      name: "Alice's job",
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
+    });
+    const ohioRent = stream({
+      id: "ohio-rent",
+      name: "Ohio rent",
+      start: { kind: "moment", momentId: "now", inclusive: false },
+      stop: { kind: "length", years: 5 },
+    });
+
+    const result = updateStream(
+      scenario({
+        moments: [nowMoment, moveToOhio],
+        streams: [alicesJob, ohioRent],
+      }),
+      {
+        id: "ohio-rent",
+        name: "Ohio rent",
+        color: "BLUE",
+        start: { kind: "moment", momentId: "move-to-ohio" },
+        stop: { kind: "length", years: 5 },
+      },
+      ids(),
+    ) as EditableScenario;
+
+    expect(inclusiveChoices(result)).toEqual({
+      "Alice's job start": true,
+      "Alice's job stop": true,
+      "Ohio rent start": false,
+    });
+  });
 });

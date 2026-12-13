@@ -103,26 +103,39 @@ export function parseStreamForm(
  * A Stream's start or stop as the editor currently shows it, or undefined
  * when it isn't complete yet. The editor posts a kind ("year" for a typed
  * Year, "moment" or "length") plus one input per kind; only the input for
- * the chosen kind counts.
+ * the chosen kind counts. A typed Year or a Moment also comes with whether
+ * the Anchor is "inclusive" (at, through) or "exclusive" (after, until);
+ * without it, saving picks the default.
  */
 export function parseStartOrStop(
   formData: FormData,
   which: "start" | "stop",
 ): EndpointChoice | undefined {
   const kind = text(formData, `${which}Kind`);
+  const inclusive = parseInclusive(text(formData, `${which}Inclusive`));
   if (kind === "year") {
     const year = parseYear(text(formData, `${which}Year`));
-    return year === undefined ? undefined : { kind: "typedYear", year };
+    return year === undefined
+      ? undefined
+      : { kind: "typedYear", year, ...inclusive };
   }
   if (kind === "moment") {
     const momentId = text(formData, `${which}Moment`);
-    return momentId === "" ? undefined : { kind: "moment", momentId };
+    return momentId === ""
+      ? undefined
+      : { kind: "moment", momentId, ...inclusive };
   }
   if (kind === "length") {
     const years = parseWholeNumber(text(formData, `${which}Length`));
     return years === undefined ? undefined : { kind: "length", years };
   }
   return undefined;
+}
+
+function parseInclusive(value: string): { inclusive?: boolean } {
+  if (value === "inclusive") return { inclusive: true };
+  if (value === "exclusive") return { inclusive: false };
+  return {};
 }
 
 /**
