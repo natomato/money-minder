@@ -2,53 +2,16 @@
 // The migration that replaces a Scenario's first and last Year with "Now"
 // and "Last Person dies": a Scenario stored the old way keeps its timeline
 // and its Balance in every Year.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-
-import { PrismaClient } from "@prisma/client";
-
 import { SCENARIO_INCLUDE, toScenarioInput } from "~/models/stored-scenario";
 import { projectScenario } from "~/scenario/projection";
 
-const MIGRATIONS = join(__dirname, "..", "prisma", "migrations");
+import { storeThenMigrate } from "./migrations";
+
 const MIGRATION = "20261214000000_timeline_now_through_last_person_dies";
 
-function migrationSql(name: string) {
-  return readFileSync(join(MIGRATIONS, name, "migration.sql"), "utf8");
-}
-
-let dir: string;
-let prisma: PrismaClient | undefined;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "timeline-"));
-});
-
-afterEach(async () => {
-  await prisma?.$disconnect();
-  prisma = undefined;
-  rmSync(dir, { recursive: true, force: true });
-});
-
-/** A database with every migration before this one, plus `rows` (SQL). */
+/** A database with `rows` (SQL) stored before this migration, migrated. */
 function databaseBefore(rows: string) {
-  const file = join(dir, "data.db");
-  const db = new DatabaseSync(file);
-  const earlier = readdirSync(MIGRATIONS)
-    .filter((name) => /^\d/.test(name) && name < MIGRATION)
-    .sort();
-  for (const name of earlier) db.exec(migrationSql(name));
-  db.exec(rows);
-  // This migration, then every later one, so today's client can read it.
-  const laterOrThis = readdirSync(MIGRATIONS)
-    .filter((name) => /^\d/.test(name) && name >= MIGRATION)
-    .sort();
-  for (const name of laterOrThis) db.exec(migrationSql(name));
-  db.close();
-  prisma = new PrismaClient({ datasourceUrl: `file:${file}` });
-  return prisma;
+  return storeThenMigrate(MIGRATION, (db) => db.exec(rows));
 }
 
 const now = Date.now();
