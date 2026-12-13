@@ -2,6 +2,7 @@ import type { BrowserContext } from "@playwright/test";
 import { parse } from "cookie";
 
 import { prisma } from "~/db.server";
+import type { User } from "~/models/user.server";
 import { createUser } from "~/models/user.server";
 import { createUserSession } from "~/session.server";
 
@@ -16,6 +17,7 @@ export async function createDemoScenario(userEmail: string, name: string) {
     where: { email: userEmail },
   });
   return prisma.scenario.create({
+    include: { streams: true },
     data: {
       name,
       firstYear: 2024,
@@ -50,7 +52,12 @@ export async function loginAsNewUser(context: BrowserContext, email: string) {
   }
 
   const user = await createUser(email, "myreallystrongpassword");
+  await logInAs(context, user);
+  return user;
+}
 
+/** Installs a session cookie for an existing user into the browser context. */
+export async function logInAs(context: BrowserContext, user: User) {
   const response = await createUserSession({
     request: new Request("test://test"),
     userId: user.id,
@@ -75,6 +82,4 @@ export async function loginAsNewUser(context: BrowserContext, email: string) {
       path: "/",
     },
   ]);
-
-  return user;
 }
