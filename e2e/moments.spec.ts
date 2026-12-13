@@ -70,19 +70,24 @@ test.describe("Moments panel", () => {
     expect(await firstYearOnChart(page, streamId)).toBe(2025);
   });
 
-  test("deleting a Moment leaves the Stream anchored to it in place", async ({
-    page,
-  }) => {
+  test("a Moment nothing uses can be deleted", async ({ page }) => {
     await page.goto(`/scenarios/${scenarioId}`);
-    await momentRow(page, "Bob retires")
+    const add = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("form", { name: "Add a Moment" });
+    await add.getByLabel("Name").fill("Alice retires");
+    await add.getByLabel("Year").fill("2029");
+    await add.getByRole("button", { name: "Add Moment" }).click();
+    await expect(momentRow(page, "Alice retires")).toBeVisible();
+
+    await momentRow(page, "Alice retires")
       .getByRole("button", { name: "Delete" })
       .click();
 
-    const moments = page.getByRole("region", { name: "Moments" });
-    await expect(moments.getByText("No Moments yet")).toBeVisible();
+    await expect(momentRow(page, "Alice retires")).toHaveCount(0);
     await page.reload();
-    await expect(moments.getByText("No Moments yet")).toBeVisible();
-    expect(await firstYearOnChart(page, streamId)).toBe(2027);
+    await expect(momentRow(page, "Alice retires")).toHaveCount(0);
+    await expect(momentRow(page, "Bob retires")).toBeVisible();
   });
 
   test("the owner can add, rename and recolor a Moment", async ({ page }) => {

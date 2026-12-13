@@ -374,8 +374,9 @@ export function updateMoment(
 }
 
 /**
- * Deletes a Moment, with what that does to the Streams and Calculated
- * Moments that use it (see `deleteMoment` in the edit module).
+ * Deletes a Moment nothing uses. Refused, listing what uses it, when a
+ * Stream or Calculated Moment uses it (see `deleteMoment` in the edit
+ * module).
  */
 export function deleteMoment(
   viewer: Viewer,
@@ -407,13 +408,11 @@ async function editScenario(
   const record = await tx.scenario.findUniqueOrThrow({
     where: { id: scenarioId },
     select: {
-      firstYear: true,
       moments: { include: { sources: true } },
       streams: true,
     },
   });
   const before: EditableScenario = {
-    firstYear: record.firstYear,
     moments: record.moments.map(toEditableMoment),
     streams: record.streams.map(toEditableStream),
   };

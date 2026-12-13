@@ -9,6 +9,7 @@ import { useFetcher } from "react-router";
 import { MomentMarker } from "~/components/moment-marker";
 import type { ScenarioMoment } from "~/models/scenario.server";
 import type {
+  DeleteRefusal,
   action as momentsAction,
   MomentErrors,
 } from "~/routes/scenarios.$scenarioId.moments";
@@ -119,8 +120,9 @@ function MomentEditor({
   action: string;
 }) {
   const save = useFetcher<typeof momentsAction>();
-  const remove = useFetcher();
+  const remove = useFetcher<{ refusal?: DeleteRefusal }>();
   const errors: MomentErrors | undefined = save.data?.errors;
+  const refusal = remove.data?.refusal;
   const { calculation } = moment;
   return (
     <>
@@ -155,7 +157,22 @@ function MomentEditor({
           Delete
         </button>
       </remove.Form>
+      {refusal ? <DeleteRefused refusal={refusal} /> : null}
     </>
+  );
+}
+
+/** Why a Moment wasn't deleted, with every Stream and Moment that uses it. */
+function DeleteRefused({ refusal }: { refusal: DeleteRefusal }) {
+  return (
+    <div role="alert" className="basis-full text-sm text-red-700">
+      {refusal.message}:
+      <ul aria-label="Used by" className="list-disc pl-5">
+        {refusal.usedBy.map((use) => (
+          <li key={use}>{use}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -26,6 +26,12 @@ export interface MomentErrors {
   sources?: string;
 }
 
+/** Why a Moment can't be deleted, and what uses it. */
+export interface DeleteRefusal {
+  message: string;
+  usedBy: string[];
+}
+
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { scenarioId } = params;
@@ -36,7 +42,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const id = formData.get("momentId");
 
   if (intent === "delete" && typeof id === "string") {
-    orNotFound(await deleteMoment(viewer, scenarioId, id));
+    const deleted = orNotFound(await deleteMoment(viewer, scenarioId, id));
+    if (deleted.value instanceof Refusal) {
+      const refusal: DeleteRefusal = {
+        message: deleted.value.message,
+        usedBy: deleted.value.reasons,
+      };
+      return data({ errors: undefined, refusal }, { status: 400 });
+    }
     return data({ errors: undefined });
   }
 

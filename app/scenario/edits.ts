@@ -10,7 +10,6 @@ import type {
   Length,
   MomentInput,
 } from "~/scenario/projection";
-import { resolveMoments } from "~/scenario/projection";
 
 /** How a Calculated Moment gets its Year from its sources. */
 export interface MomentCalculation {
@@ -39,9 +38,8 @@ export interface EditableStream {
   stop: Anchor | Length;
 }
 
-/** A Scenario's Moments and Streams, and the first Year of its timeline. */
+/** A Scenario's Moments and Streams. */
 export interface EditableScenario {
-  firstYear: number;
   moments: EditableMoment[];
   streams: EditableStream[];
 }
@@ -57,10 +55,14 @@ export type MomentFields = { name: string; color: string } & (
 
 /**
  * An edit the rules forbid. Nothing changes; the message says why, for the
- * owner to put right.
+ * owner to put right, and `reasons` lists anything in the way (for a Moment
+ * in use, what uses it).
  */
 export class Refusal {
-  constructor(readonly message: string) {}
+  constructor(
+    readonly message: string,
+    readonly reasons: string[] = [],
+  ) {}
 }
 
 /** The Scenario after an edit, or why the edit is refused. */
@@ -169,49 +171,32 @@ export function usesOfMoment(
 }
 
 /**
- * Deletes a Moment without moving anything on the Chart:
- * - every Stream end anchored to it becomes a Year Anchor at the Moment's
- *   Year, or at the Scenario's first Year for a Moment with no Year (its
- *   Streams are Empty Streams, so there is nothing to keep in place);
- * - it is removed from the sources of every Calculated Moment, and one left
- *   with no source becomes a Moment with a fixed Year at the Year it had.
- * Deleting a Moment the Scenario doesn't have changes nothing.
+ * Deletes a Moment nothing uses. Refused when a Stream is anchored to it or
+ * it is a source of a Calculated Moment: the Refusal lists every one, so the
+ * owner can change them first. Deleting a Moment the Scenario doesn't have
+ * changes nothing.
  */
 export function deleteMoment(
   scenario: EditableScenario,
   id: string,
 ): EditResult {
-  if (!scenario.moments.some((moment) => moment.id === id)) return scenario;
-  const yearBefore = new Map(
-    resolveMoments(scenario.moments.map(toMomentInput)).map((m) => [
-      m.id,
-      m.year,
-    ]),
-  );
-  const yearAnchor: Anchor = {
-    kind: "year",
-    year: yearBefore.get(id) ?? scenario.firstYear,
+  const moment = scenario.moments.find((m) => m.id === id);
+  if (!moment) return scenario;
+  const { streams, calculatedMoments } = usesOfMoment(scenario, id);
+  const reasons = [
+    ...streams.map((stream) => `Stream: ${stream.name}`),
+    ...calculatedMoments.map((m) => `Calculated Moment: ${m.name}`),
+  ];
+  if (reasons.length > 0) {
+    return new Refusal(
+      `${moment.name} is in use, so it can't be deleted. Change what uses it first`,
+      reasons,
+    );
+  }
+  return {
+    ...scenario,
+    moments: scenario.moments.filter((m) => m.id !== id),
   };
-  const letGo = (end: Anchor | Length) =>
-    isAnchoredTo(end, id) ? yearAnchor : end;
-
-  const moments = scenario.moments.flatMap((moment): EditableMoment[] => {
-    if (moment.id === id) return [];
-    const { calculation } = moment;
-    if (!calculation?.sourceIds.includes(id)) return [moment];
-    const year = yearBefore.get(moment.id) ?? null;
-    if (calculation.sourceIds.length === 1 && year !== null) {
-      return [{ ...moment, year, calculation: null }];
-    }
-    const sourceIds = calculation.sourceIds.filter((s) => s !== id);
-    return [{ ...moment, calculation: { ...calculation, sourceIds } }];
-  });
-  const streams = scenario.streams.map((stream) => ({
-    ...stream,
-    start: letGo(stream.start),
-    stop: letGo(stream.stop),
-  }));
-  return { ...scenario, moments, streams };
 }
 
 function isAnchoredTo(end: Anchor | Length, id: string) {
