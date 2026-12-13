@@ -48,7 +48,7 @@ export function Field({
   );
 }
 
-/** A Scenario's name, timeline and Starting Balance. */
+/** A Scenario's name and Starting Balance. */
 export function ScenarioDetailsFields({
   defaults,
   errors,
@@ -66,20 +66,6 @@ export function ScenarioDetailsFields({
         className="w-80"
       />
       <Field
-        label="First Year"
-        name="firstYear"
-        defaultValue={defaults?.firstYear}
-        error={errors?.firstYear}
-        numeric
-      />
-      <Field
-        label="Last Year"
-        name="lastYear"
-        defaultValue={defaults?.lastYear}
-        error={errors?.lastYear}
-        numeric
-      />
-      <Field
         label="Starting Balance"
         name="startingBalance"
         defaultValue={defaults?.startingBalance}
@@ -91,20 +77,27 @@ export function ScenarioDetailsFields({
 }
 
 /**
- * A Person's name and birth year inputs. They carry their own accessible
- * labels (e.g. "Person 1 name"), since several Persons share one form.
+ * A Person's name and birth year inputs, plus, for a Person being added, the
+ * Year of their Death Moment. They carry their own accessible labels (e.g.
+ * "Person 1 name"), since several Persons share one form.
  */
 export function PersonFields({
   nameLabel,
   birthYearLabel,
+  deathYearLabel,
   defaults,
   errors,
 }: {
   nameLabel: string;
   birthYearLabel: string;
+  /** Given only for a Person being added; their Death Moment moves later. */
+  deathYearLabel?: string;
   defaults?: { name: string; birthYear: number };
-  errors?: { name?: string; birthYear?: string };
+  errors?: { name?: string; birthYear?: string; deathYear?: string };
 }) {
+  const messages = [errors?.name, errors?.birthYear, errors?.deathYear].filter(
+    Boolean,
+  );
   return (
     <>
       <input
@@ -124,10 +117,18 @@ export function PersonFields({
         className={`${INPUT_CLASSES} w-32`}
         aria-invalid={errors?.birthYear ? true : undefined}
       />
-      {errors?.name || errors?.birthYear ? (
-        <span className="text-red-700">
-          {[errors.name, errors.birthYear].filter(Boolean).join(". ")}
-        </span>
+      {deathYearLabel ? (
+        <input
+          name="personDeathYear"
+          aria-label={deathYearLabel}
+          placeholder="Dies in"
+          inputMode="numeric"
+          className={`${INPUT_CLASSES} w-32`}
+          aria-invalid={errors?.deathYear ? true : undefined}
+        />
+      ) : null}
+      {messages.length > 0 ? (
+        <span className="text-red-700">{messages.join(". ")}</span>
       ) : null}
     </>
   );

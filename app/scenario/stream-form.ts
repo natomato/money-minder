@@ -1,7 +1,8 @@
 // What the Stream editor posts, turned into a Stream's stored fields, and the
 // rules every Stream write must meet. Pure: no database, no UI.
-import { parseWholeNumber } from "~/scenario/form-numbers";
-import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import type { EndpointChoice } from "~/scenario/edits";
+import { parseWholeNumber, parseYear } from "~/scenario/form-numbers";
+import type { Side, StreamInput } from "~/scenario/projection";
 import type { PaletteColor } from "~/utils/palette";
 import { isPaletteColor } from "~/utils/palette";
 
@@ -13,8 +14,9 @@ export interface StreamFields {
   direction: StreamInput["direction"];
   /** Never negative: direction says which way the money flows. */
   amountPerYear: number;
-  start: Anchor | Length;
-  stop: Anchor | Length;
+  /** A typed Year becomes a Moment created for the Stream when saved. */
+  start: EndpointChoice;
+  stop: EndpointChoice;
 }
 
 export interface StreamErrors {
@@ -91,35 +93,49 @@ export function parseStreamForm(
       color: color as PaletteColor,
       direction: direction as StreamFields["direction"],
       amountPerYear: amountPerYear as number,
-      start: start as Anchor | Length,
-      stop: stop as Anchor | Length,
+      start: start as EndpointChoice,
+      stop: stop as EndpointChoice,
     },
   };
 }
 
 /**
  * A Stream's start or stop as the editor currently shows it, or undefined
- * when it isn't complete yet. The editor posts a kind plus one input per
- * kind; only the input for the chosen kind counts.
+ * when it isn't complete yet. The editor posts a kind ("year" for a typed
+ * Year, "moment" or "length") plus one input per kind; only the input for
+ * the chosen kind counts. A typed Year or a Moment also comes with whether
+ * the Anchor is "inclusive" (at, through) or "exclusive" (after, until);
+ * without it, saving picks the default.
  */
 export function parseStartOrStop(
   formData: FormData,
-  which: "start" | "stop",
-): Anchor | Length | undefined {
+  which: Side,
+): EndpointChoice | undefined {
   const kind = text(formData, `${which}Kind`);
+  const inclusive = parseInclusive(text(formData, `${which}Inclusive`));
   if (kind === "year") {
-    const year = parseWholeNumber(text(formData, `${which}Year`));
-    return year === undefined ? undefined : { kind: "year", year };
+    const year = parseYear(text(formData, `${which}Year`));
+    return year === undefined
+      ? undefined
+      : { kind: "typedYear", year, ...inclusive };
   }
   if (kind === "moment") {
     const momentId = text(formData, `${which}Moment`);
-    return momentId === "" ? undefined : { kind: "moment", momentId };
+    return momentId === ""
+      ? undefined
+      : { kind: "moment", momentId, ...inclusive };
   }
   if (kind === "length") {
     const years = parseWholeNumber(text(formData, `${which}Length`));
     return years === undefined ? undefined : { kind: "length", years };
   }
   return undefined;
+}
+
+function parseInclusive(value: string): { inclusive?: boolean } {
+  if (value === "inclusive") return { inclusive: true };
+  if (value === "exclusive") return { inclusive: false };
+  return {};
 }
 
 /**

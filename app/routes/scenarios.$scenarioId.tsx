@@ -8,6 +8,7 @@ import {
   useLoaderData,
   isRouteErrorResponse,
   useRouteError,
+  useSearchParams,
 } from "react-router";
 import invariant from "tiny-invariant";
 
@@ -15,6 +16,7 @@ import { BalancePanel } from "~/chart/BalancePanel";
 import type { ChartStream, ChartStreamProjection } from "~/chart/StreamsPanel";
 import { StreamsPanel } from "~/chart/StreamsPanel";
 import { BranchForm } from "~/components/branch-form";
+import { deletedMomentsMessage } from "~/components/deleted-moments-message";
 import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
 import type {
@@ -22,10 +24,13 @@ import type {
   StreamEditorContext,
 } from "~/components/stream-editor";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
-import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import type { EndpointChoice, TimelineRole } from "~/scenario/edits";
+import { momentForTypedYear, storedOrDefaultInclusive } from "~/scenario/edits";
+import type { Anchor, Length, Side, StreamInput } from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
 import { getUserId } from "~/session.server";
 import { useOptionalUser } from "~/utils";
+import type { PaletteColor } from "~/utils/palette";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
@@ -40,10 +45,13 @@ export default function ChartPage() {
   const user = useOptionalUser();
   // The Stream being edited, as the Stream editor currently shows it.
   const [draft, setDraft] = useState<StreamDraft | null>(null);
+  // The Moments deleted along with a Stream, named by the Stream route.
+  const [searchParams] = useSearchParams();
+  const deletedMoments = searchParams.getAll("deletedMoment");
 
   // While the Stream editor is open, the Chart (Streams and Balance) shows
   // the Scenario with the Stream as the editor has it, unsaved.
-  const { streams, yearly } = draft
+  const { streams, yearly, moments } = draft
     ? projectWithDraft(scenario, draft)
     : {
         streams: scenario.streams.map(({ stream, ...projection }) => ({
@@ -51,9 +59,15 @@ export default function ChartPage() {
           stream: chartStream(stream.record, stream),
         })),
         yearly: scenario.yearly,
+        moments: scenario.moments,
       };
   const editorContext: StreamEditorContext = {
     moments: scenario.moments,
+    streams: scenario.streams.map(({ stream: { id, start, stop } }) => ({
+      id,
+      start,
+      stop,
+    })),
     years: scenario.years,
     previewStream: setDraft,
   };
@@ -74,6 +88,11 @@ export default function ChartPage() {
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
       {user ? <BranchForm scenarioId={scenario.id} /> : null}
+      {deletedMoments.length > 0 ? (
+        <p role="status" className="text-sm text-slate-700">
+          Stream deleted. {deletedMomentsMessage(deletedMoments)}
+        </p>
+      ) : null}
       <MomentsPanel
         scenarioId={scenario.id}
         moments={scenario.moments}
@@ -82,7 +101,7 @@ export default function ChartPage() {
       <StreamsPanel
         years={scenario.years}
         streams={streams}
-        moments={scenario.moments}
+        moments={moments}
         people={scenario.people}
         ages={scenario.ages}
       />
@@ -113,28 +132,68 @@ function chartStream(
     name,
     color,
     direction,
-    start: chartEnd(start),
-    stop: chartEnd(stop),
+    start: chartEndpoint(start),
+    stop: chartEndpoint(stop),
   };
 }
 
-function chartEnd(end: Anchor | Length) {
+function chartEndpoint(endpoint: Anchor | Length) {
   return {
-    kind: end.kind,
-    momentId: end.kind === "moment" ? end.momentId : null,
+    kind: endpoint.kind,
+    momentId: endpoint.kind === "moment" ? endpoint.momentId : null,
   };
 }
 
 /**
  * The Scenario projected with the Stream the editor shows in place of its
- * stored self (or added, for a new Stream).
+ * stored self (or added, for a new Stream). A typed Year shows as the Moment
+ * saving would create for it. The editor always says whether each Anchor is
+ * Inclusive; failing that, an Anchor gets the default for a new link.
  */
 function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
   const id = draft.id ?? NEW_STREAM_ID;
+  const draftMoments: LoadedScenario["moments"] = [];
+  const endpoint = (side: Side, choice: EndpointChoice): Anchor | Length => {
+    if (choice.kind === "length") return choice;
+    const momentId =
+      choice.kind === "moment"
+        ? choice.momentId
+        : typedYearMoment(side, choice.year).id;
+    const inclusive =
+      choice.inclusive ??
+      storedOrDefaultInclusive(
+        { streams: scenario.streams.map(({ stream }) => stream) },
+        draft.id,
+        side,
+        momentId,
+      );
+    return { kind: "moment", momentId, inclusive };
+  };
+  const typedYearMoment = (side: Side, year: number) => {
+    const moment = momentForTypedYear(
+      draft,
+      side,
+      year,
+      `${NEW_STREAM_ID}-${side}`,
+    );
+    draftMoments.push({
+      ...moment,
+      color: draft.color as PaletteColor,
+      timeline: null,
+      deathOf: null,
+    });
+    return moment;
+  };
+  const endpoints = {
+    start: endpoint("start", draft.start),
+    stop: endpoint("stop", draft.stop),
+  };
+  const moments = [...scenario.moments, ...draftMoments];
   const previewed = {
     ...draft,
+    ...endpoints,
     id,
-    chart: chartStream({ ...draft, id }, draft),
+    chart: chartStream({ ...draft, id }, { ...draft, ...endpoints }),
   };
   const stored = scenario.streams.map(({ stream }) => ({
     ...stream,
@@ -144,17 +203,18 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
     ? stored.map((stream) => (stream.id === id ? previewed : stream))
     : [...stored, previewed];
   const projection = projectScenario({
-    firstYear: scenario.firstYear,
-    lastYear: scenario.lastYear,
+    nowMomentId: timelineMomentId(moments, "now"),
+    lastPersonDiesMomentId: timelineMomentId(moments, "lastPersonDies"),
     startingBalance: scenario.startingBalance,
     people: [],
     // Moments at their resolved Years: Calculated ones are already resolved.
-    moments: scenario.moments.flatMap(({ id, year }) =>
+    moments: moments.flatMap(({ id, year }) =>
       year === null ? [] : [{ id, year }],
     ),
     streams,
   });
   return {
+    moments,
     streams: projection.streams.map(
       ({ stream, ...rest }): ChartStreamProjection => ({
         ...rest,
@@ -166,6 +226,13 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
 }
 
 const NEW_STREAM_ID = "new";
+
+function timelineMomentId(
+  moments: LoadedScenario["moments"],
+  timeline: TimelineRole,
+) {
+  return moments.find((moment) => moment.timeline === timeline)?.id ?? "";
+}
 
 export function ErrorBoundary() {
   const error = useRouteError();

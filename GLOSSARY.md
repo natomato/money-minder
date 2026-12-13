@@ -13,7 +13,7 @@ The facts a Scenario is about: its People and its Starting Balance. Each Scenari
 _Avoid_: Plan, profile, source data
 
 **Person**:
-A member of the Household, known by name and birth year, so the Chart can show their age in every Year.
+A member of the Household, known by name and birth year, so the Chart can show their age in every Year. Each Person has a Death Moment. A Scenario has at least one Person.
 _Avoid_: Member, user
 
 **Chart**:
@@ -38,6 +38,14 @@ _Avoid_: Net worth (that would also count assets and debts, which aren't modelle
 The smallest unit of time. Anything that happens within a calendar year occupies that one Year on the timeline.
 _Avoid_: Date
 
+**Timeline**:
+The Years a Scenario covers: at the Moment "Now" through the Compared Moment "Last Person dies", the latest of the Persons' Death Moments. "Now" can be moved but never deleted. A Stream that runs past either end counts only the Years inside it.
+_Avoid_: First Year, last Year, horizon
+
+**Death Moment**:
+The Simple Moment a Person dies in (e.g. "Alice dies"). It is a source of "Last Person dies", and goes only when its Person is removed.
+_Avoid_: End of life
+
 **Moment**:
 A named life event fixed to a Year (e.g. "Bob dies", "Retire"), which Streams can be anchored to so that moving the Moment moves every Stream tied to it.
 _Avoid_: Event, milestone
@@ -46,12 +54,20 @@ _Avoid_: Event, milestone
 A Moment whose Year the user sets directly (e.g. "Alice dies" in 2048, "Move into duplex" in 2031).
 _Avoid_: Fixed moment, plain moment
 
+**Created for a Stream**:
+Said of a Simple Moment the Stream editor made for a Stream from a Typed Year (e.g. "Camper loan starts"). It is deleted once no Stream or Calculated Moment uses it; a Moment the user created on its own stays.
+_Avoid_: Auto moment, implicit moment, temporary moment
+
+**Typed Year**:
+A Year typed into the Stream editor for an Endpoint. It isn't an Endpoint itself: saving the Stream turns it into a Simple Moment Created for a Stream, and the Endpoint becomes an Anchor to that Moment.
+_Avoid_: Year Anchor, fixed Year, literal Year
+
 **Calculated Moment**:
 A Moment whose Year comes from other Moments, so it moves whenever they do: a Compared Moment or an Offset Moment. Moments resolve in three fixed layers (Simple, then Compared, then Offset), so they can never form a cycle.
 _Avoid_: Derived moment, combined moment
 
 **Compared Moment**:
-A Calculated Moment whose Year is the earliest or the latest of two or more Simple Moments (e.g. "First Person dies" is the earliest of "Alice dies" and "Bob dies").
+A Calculated Moment whose Year is the earliest or the latest of one or more Simple Moments (e.g. "First Person dies" is the earliest of "Alice dies" and "Bob dies").
 _Avoid_: Min/max moment
 
 **Offset Moment**:

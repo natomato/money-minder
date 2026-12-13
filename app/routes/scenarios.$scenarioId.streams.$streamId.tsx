@@ -7,9 +7,11 @@ import {
   deleteStream,
   loadStream,
   orNotFound,
+  Refusal,
   requireOwner,
   updateStream,
 } from "~/models/scenario.server";
+import type { Side } from "~/scenario/projection";
 import { parseStreamForm } from "~/scenario/stream-form";
 import { getUserId } from "~/session.server";
 
@@ -35,14 +37,45 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const formData = await request.formData();
 
   if (formData.get("intent") === "delete") {
-    orNotFound(await deleteStream(viewer, scenarioId, streamId));
-    return redirect(`/scenarios/${scenarioId}`);
+    const { value } = orNotFound(
+      await deleteStream(viewer, scenarioId, streamId),
+    );
+    // The Chart tells the owner which Moments went with the Stream.
+    const deleted = new URLSearchParams(
+      value instanceof Refusal
+        ? []
+        : value.deletedMoments.map((name) => ["deletedMoment", name]),
+    );
+    return redirect(
+      `/scenarios/${scenarioId}${deleted.size > 0 ? `?${deleted}` : ""}`,
+    );
   }
 
   const { fields, errors } = parseStreamForm(formData);
-  if (!fields) return data({ errors, saved: false }, { status: 400 });
-  orNotFound(await updateStream(viewer, scenarioId, streamId, fields));
-  return data({ errors: undefined, saved: true });
+  if (!fields) {
+    return data(
+      { errors, saved: false, deletedMoments: [] as string[] },
+      { status: 400 },
+    );
+  }
+  const { value } = orNotFound(
+    await updateStream(viewer, scenarioId, streamId, fields),
+  );
+  if (value instanceof Refusal) {
+    return data(
+      {
+        errors: { form: value.message },
+        saved: false,
+        deletedMoments: [] as string[],
+      },
+      { status: 400 },
+    );
+  }
+  return data({
+    errors: undefined,
+    saved: true,
+    deletedMoments: value.deletedMoments,
+  });
 };
 
 export default function StreamPage() {
@@ -59,6 +92,7 @@ export default function StreamPage() {
       stream={stream}
       errors={actionData?.errors}
       saved={actionData?.saved}
+      deletedMoments={actionData?.deletedMoments}
     />
   );
 }
@@ -92,17 +126,16 @@ function StreamDetails({ stream }: { stream: LoadedStream }) {
 }
 
 /** How a Stream's start or stop is set, in glossary terms. */
-function describeStartOrStop(
-  which: "start" | "stop",
-  stream: LoadedStream,
-): string {
+function describeStartOrStop(which: Side, stream: LoadedStream): string {
   const kind = which === "start" ? stream.startKind : stream.stopKind;
-  const year = which === "start" ? stream.startYear : stream.stopYear;
   const moment = which === "start" ? stream.startMoment : stream.stopMoment;
+  const inclusive =
+    which === "start" ? stream.startInclusive : stream.stopInclusive;
   const length = which === "start" ? stream.startLength : stream.stopLength;
-  if (kind === "year" && year !== null) return `Year ${year}`;
   if (kind === "moment" && moment) {
-    return `Moment "${moment.name}" (${moment.year ?? "calculated"})`;
+    const [at, after] =
+      which === "start" ? ["at", "after"] : ["through", "until"];
+    return `${inclusive ? at : after} Moment "${moment.name}" (${moment.year ?? "calculated"})`;
   }
   if (kind === "length" && length !== null) {
     return `Length: ${length} ${length === 1 ? "Year" : "Years"}`;

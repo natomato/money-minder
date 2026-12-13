@@ -27,11 +27,11 @@ model Password {
 
 // Vocabulary follows GLOSSARY.md. Every time-related value is an integer Year.
 
+/// A Scenario's timeline runs at its Moment "Now" through its Moment "Last
+/// Person dies" (see Moment.timeline).
 model Scenario {
   id              String  @id @default(cuid())
   name            String
-  firstYear       Int
-  lastYear        Int
   startingBalance Int
   shared          Boolean @default(false)
 
@@ -54,23 +54,42 @@ model Person {
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String
 
+  /// The Person's Death Moment, a source of "Last Person dies".
+  deathMoment Moment?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
-/// A Moment either has a fixed Year (`year` set, `rule` null) or is a
-/// Calculated Moment (`rule` set, `year` null) whose Year is the earliest or
-/// latest of its sources' Years.
+/// A Moment is in one of three layers (ADR-0003): a Simple Moment (`year`
+/// set, `rule` null); a Compared Moment (`rule` "earliest" or "latest"),
+/// whose Year is the earliest or latest of its sources' Years; or an Offset
+/// Moment (`rule` "offset"), `offsetYears` from its one source.
 model Moment {
-  id    String  @id @default(cuid())
-  name  String
+  id               String  @id @default(cuid())
+  name             String
   /// A palette name, shared with Streams.
-  color String
-  year  Int?
-  /// "earliest" or "latest" for a Calculated Moment; null for a fixed Moment.
-  rule  String?
+  color            String
+  year             Int?
+  /// "earliest" or "latest" for a Compared Moment, "offset" for an Offset
+  /// Moment; null for a Simple Moment.
+  rule             String?
+  /// An Offset Moment's signed number of Years from its source (negative for
+  /// before); null for any other Moment.
+  offsetYears      Int?
+  /// True for a Moment created for a Stream (from a Year typed into the
+  /// Stream editor), deleted once nothing uses it; false for one the user
+  /// created on its own, which stays.
+  createdForStream Boolean @default(false)
+  /// "now" for the Moment the timeline starts at, "lastPersonDies" for the
+  /// one it runs through (the latest of the Death Moments); null otherwise.
+  timeline         String?
+  /// Set for a Person's Death Moment: that Person.
+  deathOf          Person? @relation(fields: [deathOfId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  deathOfId        String? @unique
 
-  /// A Calculated Moment's sources: Moments with a fixed Year, at least one.
+  /// A Calculated Moment's inputs: for a Compared Moment one or more Simple
+  /// Moments; for an Offset Moment one Simple or Compared Moment.
   sources   MomentSource[] @relation("CalculatedMoment")
   /// The Calculated Moments this Moment is a source of.
   sourceFor MomentSource[] @relation("SourceMoment")
@@ -85,7 +104,7 @@ model Moment {
   updatedAt DateTime @updatedAt
 }
 
-/// Links a Calculated Moment to one of its source Moments.
+/// Links a Calculated Moment to one of its inputs.
 model MomentSource {
   calculatedMoment   Moment @relation("CalculatedMoment", fields: [calculatedMomentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   calculatedMomentId String
@@ -96,8 +115,10 @@ model MomentSource {
   @@index([sourceMomentId])
 }
 
-/// A Stream's start and stop are each a kind ("year", "moment" or "length")
-/// plus the one value column for that kind; the other two stay null.
+/// A Stream's start and stop are each an Endpoint: a kind ("moment" for an
+/// Anchor, or "length") plus the one value column for that kind; the other
+/// stays null. An Anchor is also Inclusive (a start at its Moment, a stop
+/// through it) or Exclusive (a start after it, a stop until it).
 model Stream {
   id            String @id @default(cuid())
   name          String
@@ -108,17 +129,25 @@ model Stream {
   /// Never negative: direction says which way the money flows.
   amountPerYear Int
 
-  startKind     String
-  startYear     Int?
-  startMoment   Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
-  startMomentId String?
-  startLength   Int?
+  startKind      String
+  startMoment    Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  startMomentId  String?
+  /// Whether the start Anchor is at its Moment (true) or after it (false).
+  startInclusive Boolean @default(true)
+  /// When the start Anchor was linked to its Moment: its place in the order
+  /// the Scenario's Anchors were linked. Null for a Length.
+  startLinkOrder Int?
+  startLength    Int?
 
-  stopKind     String
-  stopYear     Int?
-  stopMoment   Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
-  stopMomentId String?
-  stopLength   Int?
+  stopKind      String
+  stopMoment    Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  stopMomentId  String?
+  /// Whether the stop Anchor runs through its Moment (true) or until it (false).
+  stopInclusive Boolean @default(true)
+  /// When the stop Anchor was linked to its Moment: its place in the order
+  /// the Scenario's Anchors were linked. Null for a Length.
+  stopLinkOrder Int?
+  stopLength    Int?
 
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String

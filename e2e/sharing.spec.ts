@@ -128,7 +128,7 @@ test.describe("sharing a Scenario", () => {
 
       await page.goto(`/scenarios/${scenarioId}/household`);
       const household = page.locator("#household");
-      await expect(household).toContainText("Timeline: 2024 to 2030");
+      await expect(household).toContainText("Timeline: 2024 through 2030");
       await expect(household).toContainText("Starting Balance: $1,000");
       await expect(household.getByRole("textbox")).toHaveCount(0);
       await expect(household.getByRole("button")).toHaveCount(0);

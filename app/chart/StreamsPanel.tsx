@@ -5,12 +5,12 @@ import { Link } from "react-router";
 
 import type { ChartPerson } from "~/chart/AgeRows";
 import { AgeRows } from "~/chart/AgeRows";
-import { chartColumns, spanColumns } from "~/chart/columns";
+import { chartColumns, GUTTER_COLUMN, spanColumns } from "~/chart/columns";
 import type { ChartMoment } from "~/chart/YearAxis";
 import { YearAxis } from "~/chart/YearAxis";
-import { isCalculated, MomentMarker } from "~/components/moment-marker";
-import type { StreamProjection, YearSpan } from "~/scenario/projection";
-import type { PaletteColor } from "~/utils/palette";
+import { MomentMarker } from "~/components/moment-marker";
+import { momentKind } from "~/scenario/edits";
+import type { Side, StreamProjection } from "~/scenario/projection";
 import { PALETTE, paletteColor } from "~/utils/palette";
 
 /** How a Stream's start or stop is set, as stored. */
@@ -30,7 +30,7 @@ export interface ChartStream {
 
 export type ChartStreamProjection = Pick<
   StreamProjection,
-  "firstYear" | "lastYear" | "isInvalid" | "spanInTimeline"
+  "firstYear" | "lastYear" | "spanInTimeline"
 > & { stream: ChartStream };
 
 export function StreamsPanel({
@@ -102,102 +102,59 @@ function StreamRow({
   projection: ChartStreamProjection;
   moments: ChartMoment[];
 }) {
-  const { stream, isInvalid, spanInTimeline } = projection;
+  const { stream, spanInTimeline: span } = projection;
   const color = paletteColor(stream.color, `Stream ${stream.name}`);
   const classes = PALETTE[color];
-  const span = isInvalid
-    ? invalidSpan(projection, years)
-    : (spanInTimeline ?? undefined);
+  const name = (
+    <Link to={`./streams/${stream.id}`} className={classes.text}>
+      {stream.name}
+    </Link>
+  );
 
   return (
-    <li
-      className="grid min-h-8 items-center"
-      style={chartColumns(years)}
-      data-invalid={isInvalid || undefined}
-    >
+    <li className="grid min-h-8 items-center" style={chartColumns(years)}>
       {span ? (
         <div
           className="relative flex h-8 items-center"
           style={spanColumns(years, span)}
         >
-          {!isInvalid && projection.firstYear === span.firstYear ? (
-            <EndCap
-              end={stream.start}
-              streamColor={color}
-              moments={moments}
-              side="start"
-            />
+          {projection.firstYear === span.firstYear ? (
+            <EndCap endpoint={stream.start} moments={moments} side="start" />
           ) : null}
           <div
             data-testid="stream-line"
-            className={
-              isInvalid
-                ? `h-2 flex-1 border-2 border-dashed ${classes.border}`
-                : `h-2 flex-1 rounded ${classes.bg}`
-            }
+            className={`h-2 flex-1 rounded ${classes.bg}`}
           />
-          {!isInvalid && projection.lastYear === span.lastYear ? (
-            <EndCap
-              end={stream.stop}
-              streamColor={color}
-              moments={moments}
-              side="stop"
-            />
+          {projection.lastYear === span.lastYear ? (
+            <EndCap endpoint={stream.stop} moments={moments} side="stop" />
           ) : null}
-          <span className="absolute left-full ml-3 flex items-center gap-1 text-sm whitespace-nowrap">
-            <Link to={`./streams/${stream.id}`} className={classes.text}>
-              {stream.name}
-            </Link>
-            {isInvalid ? <InvalidMark /> : null}
+          <span className="absolute left-full ml-3 text-sm whitespace-nowrap">
+            {name}
           </span>
         </div>
-      ) : null}
+      ) : (
+        // An Empty Stream, or one outside the timeline: nothing to draw, but
+        // its name stays in the gutter so it can still be edited.
+        <span className="ml-3 text-sm whitespace-nowrap" style={GUTTER_COLUMN}>
+          {name}
+        </span>
+      )}
     </li>
   );
 }
 
 /**
- * Where to draw an Invalid Stream so it stays visible: between its two
- * resolved Years (whichever order they're in) within the timeline, or across
- * the whole timeline when they can't be resolved.
- */
-function invalidSpan(
-  { firstYear, lastYear }: ChartStreamProjection,
-  years: number[],
-): YearSpan {
-  const timeline = { firstYear: years[0], lastYear: years[years.length - 1] };
-  if (firstYear === null || lastYear === null) return timeline;
-  const from = Math.max(Math.min(firstYear, lastYear), timeline.firstYear);
-  const to = Math.min(Math.max(firstYear, lastYear), timeline.lastYear);
-  return from <= to ? { firstYear: from, lastYear: to } : timeline;
-}
-
-function InvalidMark() {
-  return (
-    <span
-      className="rounded bg-red-100 px-1 text-xs font-semibold text-red-700"
-      title="This Stream stops before it starts, so it adds nothing to the Balance"
-    >
-      Invalid
-    </span>
-  );
-}
-
-/**
- * The Moment's marker (see `MomentMarker`) for an end anchored to a Moment,
- * a square block for an end anchored to a Year, nothing for an end set by a
- * Length.
+ * The Moment's marker (see `MomentMarker`) for an Endpoint set by an Anchor,
+ * nothing for an Endpoint set by a Length.
  */
 function EndCap({
-  end,
-  streamColor,
+  endpoint,
   moments,
   side,
 }: {
-  end: StartOrStop;
-  streamColor: PaletteColor;
+  endpoint: StartOrStop;
   moments: ChartMoment[];
-  side: "start" | "stop";
+  side: Side;
 }) {
   // Centered on the line's end, so even a one-Year Stream keeps its caps
   // inside its own row.
@@ -205,22 +162,15 @@ function EndCap({
     side === "start"
       ? "absolute left-0 -translate-x-1/2"
       : "absolute right-0 translate-x-1/2";
-  if (end.kind === "year") {
-    return (
-      <span
-        data-end-cap="year"
-        data-side={side}
-        className={`size-4 ${position} ${PALETTE[streamColor].bg}`}
-      />
-    );
-  }
-  if (end.kind === "moment") {
-    const moment = moments.find((m) => m.id === end.momentId);
+  if (endpoint.kind === "moment") {
+    const moment = moments.find((m) => m.id === endpoint.momentId);
     if (!moment) return null;
     return (
       <MomentMarker
         moment={moment}
-        data-end-cap={isCalculated(moment) ? "calculated-moment" : "moment"}
+        data-end-cap={
+          momentKind(moment) === "simple" ? "moment" : "calculated-moment"
+        }
         data-side={side}
         title={moment.name}
         className={`size-4 ${position}`}

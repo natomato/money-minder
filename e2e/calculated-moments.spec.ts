@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { prisma } from "~/db.server";
+
 import {
   createScenarioWithCalculatedMoment,
   createScenarioWithMoment,
@@ -32,11 +34,6 @@ function momentRow(page: Page, name: string) {
   return page
     .getByRole("region", { name: "Moments" })
     .getByRole("listitem", { name, exact: true });
-}
-
-async function deleteMoment(page: Page, name: string) {
-  await momentRow(page, name).getByRole("button", { name: "Delete" }).click();
-  await expect(momentRow(page, name)).toHaveCount(0);
 }
 
 test.describe("Calculated Moments", () => {
@@ -84,7 +81,7 @@ test.describe("Calculated Moments", () => {
     await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
   });
 
-  test("the owner can create a Calculated Moment from Moments with a fixed Year", async ({
+  test("the owner can create a Calculated Moment from Simple Moments", async ({
     page,
   }) => {
     const { scenario } = await createScenarioWithMoment(email);
@@ -113,45 +110,40 @@ test.describe("Calculated Moments", () => {
     await expect(row.getByRole("status", { name: "Year" })).toHaveText("2027");
   });
 
-  test("deleting a source removes it from the Calculated Moment", async ({
+  test("deleting a Moment used by a Stream is refused and shows the Stream's name", async ({
     page,
   }) => {
     const { scenario, stream } =
       await createScenarioWithCalculatedMoment(email);
     await page.goto(`/scenarios/${scenario.id}`);
 
-    await deleteMoment(page, "Bob dies");
-
     const row = momentRow(page, "First Person dies");
-    await expect(row).toContainText("earliest of Alice dies");
-    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2028");
-    // The Stream anchored to the Calculated Moment follows its new Year.
-    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
+    await row.getByRole("button", { name: "Delete" }).click();
+
+    await expect(row.getByRole("alert")).toContainText("in use");
+    await expect(row.getByRole("list", { name: "Used by" })).toHaveText(
+      "Stream: Care",
+    );
+    await page.reload();
+    await expect(row).toBeVisible();
+    expect(await firstYearOnChart(page, stream.id)).toBe(2026);
   });
 
-  test("deleting the only source keeps the Calculated Moment and its Streams at the same Year", async ({
+  test("deleting a source of a Calculated Moment is refused and names the Calculated Moment", async ({
     page,
   }) => {
-    const { scenario, stream } = await createScenarioWithCalculatedMoment(
-      email,
-      ["Alice dies"],
-    );
+    const { scenario } = await createScenarioWithCalculatedMoment(email);
     await page.goto(`/scenarios/${scenario.id}`);
-    expect(await firstYearOnChart(page, stream.id)).toBe(2028);
 
-    await deleteMoment(page, "Alice dies");
+    const bob = momentRow(page, "Bob dies");
+    await bob.getByRole("button", { name: "Delete" }).click();
 
-    // It is now a Moment with a fixed Year, at the Year it had.
-    const row = momentRow(page, "First Person dies");
-    await expect(row.getByLabel("Year", { exact: true })).toHaveValue("2028");
-    await page.reload();
-    await expect(row.getByLabel("Year", { exact: true })).toHaveValue("2028");
-    expect(await firstYearOnChart(page, stream.id)).toBe(2028);
-
-    // Its Streams stay anchored to it: moving it moves them.
-    await row.getByLabel("Year", { exact: true }).fill("2025");
-    await row.getByLabel("Year", { exact: true }).press("Enter");
-    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2025);
+    await expect(bob.getByRole("list", { name: "Used by" })).toHaveText(
+      "Calculated Moment: First Person dies",
+    );
+    await expect(momentRow(page, "First Person dies")).toContainText(
+      "earliest of Bob dies, Alice dies",
+    );
   });
 
   test("a calculation the rules forbid is refused with a message saying why", async ({
@@ -180,14 +172,22 @@ test.describe("Calculated Moments", () => {
     };
     const calculation = { name: "Later", color: "RED", rule: "latest" };
 
+    const offset = {
+      name: "Sooner",
+      color: "RED",
+      rule: "offset",
+      offsetYears: "2",
+      offsetDirection: "before",
+    };
+
     const refusals: [Record<string, string | string[]>, RegExp][] = [
       [
         { intent: "add", ...calculation, sourceId: calculated.id },
-        /only from Moments with a fixed Year/,
+        /compares only Simple Moments/,
       ],
       [
         { intent: "add", ...calculation, sourceId: [bob, "no-such-moment"] },
-        /only from Moments with a fixed Year/,
+        /only from this Scenario's Moments/,
       ],
       [
         { intent: "update", momentId: bob, ...calculation, sourceId: bob },
@@ -195,9 +195,11 @@ test.describe("Calculated Moments", () => {
       ],
       [
         { intent: "update", momentId: alice, ...calculation, sourceId: bob },
-        /source of a Calculated Moment/,
+        /compared by a Compared Moment/,
       ],
       [{ intent: "add", ...calculation }, /at least one Moment/],
+      [{ intent: "add", ...offset, sourceId: [bob, alice] }, /from one Moment/],
+      [{ intent: "add", ...offset, offsetYears: "-1", sourceId: bob }, /0 to/],
     ];
     for (const [form, message] of refusals) {
       const response = await post(form);
@@ -205,26 +207,99 @@ test.describe("Calculated Moments", () => {
       expect(await response.text()).toMatch(message);
     }
   });
+});
 
-  test("deleting a Moment with no Year leaves its Streams at the Scenario's first Year", async ({
+test.describe("Offset Moments", () => {
+  let email: string;
+
+  test.beforeEach(async ({ context }) => {
+    email = testEmail();
+    await loginAsNewUser(context, email);
+  });
+
+  test.afterEach(async () => {
+    await deleteUserByEmail(email);
+  });
+
+  test("a Stream anchored to an Offset Moment moves when the Offset Moment's input moves", async ({
     page,
   }) => {
-    // A Calculated Moment with no sources has no Year.
-    const { scenario, stream } = await createScenarioWithCalculatedMoment(
-      email,
-      [],
-    );
+    const { scenario, stream } = await createScenarioWithMoment(email);
     await page.goto(`/scenarios/${scenario.id}`);
-    await expect(momentRow(page, "First Person dies")).toContainText("no Year");
+    await page.waitForLoadState("networkidle");
 
-    await deleteMoment(page, "First Person dies");
+    const add = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("form", { name: "Add a Moment" });
+    await add.getByLabel("Name").fill("Pension starts");
+    await add.getByLabel("Rule").selectOption("offset");
+    await add.getByLabel("Number of Years").fill("1");
+    await add.getByLabel("Before or after").selectOption("after");
+    await add.getByLabel("Counted from").selectOption({ label: "Bob retires" });
+    await add.getByRole("button", { name: "Add Moment" }).click();
 
-    await page.reload();
-    await expect(momentRow(page, "First Person dies")).toHaveCount(0);
-    // Not drawn as an Invalid Stream across the timeline: it starts in 2024.
-    await expect(streamOnChart(page, stream.id)).not.toHaveAttribute(
-      "data-invalid",
+    const row = momentRow(page, "Pension starts");
+    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2028");
+    await expect(row).toContainText("1 Year after Bob retires");
+
+    await page.goto(`/scenarios/${scenario.id}/streams/${stream.id}`);
+    await page.waitForLoadState("networkidle");
+    const editor = page.getByRole("region", { name: "Stream editor" });
+    await editor
+      .getByLabel("Start Moment")
+      .selectOption({ label: "Pension starts (calculated: 2028)" });
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor.getByRole("status")).toContainText("Saved");
+    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
+
+    const bob = momentRow(page, "Bob retires");
+    await bob.getByLabel("Year").fill("2025");
+    await bob.getByLabel("Year").press("Enter");
+
+    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2026");
+    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2026);
+  });
+
+  test("deleting an Offset Moment deletes the Moment created for a Stream it was the last use of, and says so", async ({
+    page,
+  }) => {
+    const { scenario, stream } = await createScenarioWithMoment(email);
+    // "Pension stops" was created for the Pension; once the Pension runs for
+    // a Length instead, only the Offset Moment "Pension review" uses it.
+    const pensionStops = await prisma.moment.findFirstOrThrow({
+      where: { scenarioId: scenario.id, name: "Pension stops" },
+    });
+    await prisma.moment.create({
+      data: {
+        scenarioId: scenario.id,
+        name: "Pension review",
+        color: "SKY_BLUE",
+        rule: "offset",
+        offsetYears: -1,
+        sources: { create: [{ sourceMomentId: pensionStops.id }] },
+      },
+    });
+    await prisma.stream.update({
+      where: { id: stream.id },
+      data: { stopKind: "length", stopMomentId: null, stopLength: 3 },
+    });
+    await page.goto(`/scenarios/${scenario.id}`);
+    await page.waitForLoadState("networkidle");
+
+    await expect(momentRow(page, "Pension review")).toContainText(
+      "1 Year before Pension stops",
     );
-    expect(await firstYearOnChart(page, stream.id)).toBe(2024);
+    await momentRow(page, "Pension review")
+      .getByRole("button", { name: "Delete" })
+      .click();
+
+    const deleted = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("status")
+      .filter({ hasText: "Deleted" });
+    await expect(deleted).toContainText('"Pension stops"');
+    await expect(deleted).toContainText('"Pension review"');
+    await expect(momentRow(page, "Pension stops")).toHaveCount(0);
+    await expect(momentRow(page, "Bob retires")).toBeVisible();
   });
 });

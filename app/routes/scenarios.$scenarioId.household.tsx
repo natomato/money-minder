@@ -1,5 +1,7 @@
-// Editing a Scenario's name, timeline and Household (Starting Balance and
-// People). Shown under the Chart, which updates after every change.
+// Editing a Scenario's name and Household (Starting Balance and People).
+// Shown under the Chart, which updates after every change. The timeline runs
+// at "Now" through "Last Person dies": adding or removing a Person changes
+// it, and the Moments panel moves "Now" and the Death Moments.
 import { useEffect, useRef } from "react";
 import type { ActionFunctionArgs } from "react-router";
 import { data, useFetcher, useRouteLoaderData } from "react-router";
@@ -14,11 +16,16 @@ import {
   addPerson,
   changeScenarioDetails,
   orNotFound,
+  Refusal,
   removePerson,
   requireOwner,
   updatePerson,
 } from "~/models/scenario.server";
-import { parsePerson, parseScenarioDetails } from "~/scenario/household-form";
+import {
+  parseNewPerson,
+  parsePerson,
+  parseScenarioDetails,
+} from "~/scenario/household-form";
 import { getUserId } from "~/session.server";
 
 import type { loader as scenarioLoader } from "./scenarios.$scenarioId";
@@ -35,8 +42,6 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   if (intent === "details") {
     const details = parseScenarioDetails({
       name: formData.get("name"),
-      firstYear: formData.get("firstYear"),
-      lastYear: formData.get("lastYear"),
       startingBalance: formData.get("startingBalance"),
     });
     if (!details.ok) return data({ errors: details.errors }, { status: 400 });
@@ -45,21 +50,44 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   if (intent === "removePerson") {
-    orNotFound(await removePerson(viewer, scenarioId, personId));
+    const removed = orNotFound(
+      await removePerson(viewer, scenarioId, personId),
+    );
+    if (removed.value instanceof Refusal) {
+      const refusal: RemoveRefusal = {
+        message: removed.value.message,
+        usedBy: removed.value.usedBy,
+      };
+      return data({ errors: undefined, refusal }, { status: 400 });
+    }
     return data({ errors: undefined });
   }
 
-  if (intent === "addPerson" || intent === "updatePerson") {
+  if (intent === "addPerson") {
+    const person = parseNewPerson({
+      name: formData.get("personName"),
+      birthYear: formData.get("personBirthYear"),
+      deathYear: formData.get("personDeathYear"),
+    });
+    if (!person.ok) return data({ errors: person.errors }, { status: 400 });
+    const added = orNotFound(await addPerson(viewer, scenarioId, person.value));
+    // A Death Moment that would put "Last Person dies" before "Now".
+    if (added.value instanceof Refusal) {
+      return data(
+        { errors: { deathYear: added.value.message } },
+        { status: 400 },
+      );
+    }
+    return data({ errors: undefined });
+  }
+
+  if (intent === "updatePerson") {
     const person = parsePerson({
       name: formData.get("personName"),
       birthYear: formData.get("personBirthYear"),
     });
     if (!person.ok) return data({ errors: person.errors }, { status: 400 });
-    orNotFound(
-      intent === "addPerson"
-        ? await addPerson(viewer, scenarioId, person.value)
-        : await updatePerson(viewer, scenarioId, personId, person.value),
-    );
+    orNotFound(await updatePerson(viewer, scenarioId, personId, person.value));
     return data({ errors: undefined });
   }
 
@@ -67,6 +95,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 type Errors = Record<string, string | undefined> | undefined;
+
+/** Why a Person wasn't removed, and what uses their Death Moment. */
+interface RemoveRefusal {
+  message: string;
+  usedBy: string[];
+}
 
 export default function HouseholdEditor() {
   const loaded = useRouteLoaderData<typeof scenarioLoader>(
@@ -82,7 +116,7 @@ export default function HouseholdEditor() {
       <h2 className="text-2xl">Household</h2>
       <ScenarioDetailsForm
         // Remount after a save so the inputs show the saved values.
-        key={`${scenario.name}|${scenario.firstYear}|${scenario.lastYear}|${scenario.startingBalance}`}
+        key={`${scenario.name}|${scenario.startingBalance}`}
         details={scenario}
       />
       <fieldset className="flex flex-col gap-2">
@@ -104,8 +138,7 @@ function HouseholdSummary({
   scenario,
 }: {
   scenario: {
-    firstYear: number;
-    lastYear: number;
+    years: number[];
     startingBalance: number;
     people: { id: string; name: string; birthYear: number }[];
   };
@@ -113,9 +146,12 @@ function HouseholdSummary({
   return (
     <section id="household" className="mt-4 flex flex-col gap-2">
       <h2 className="text-2xl">Household</h2>
-      <p>
-        Timeline: {scenario.firstYear} to {scenario.lastYear}
-      </p>
+      {scenario.years.length > 0 ? (
+        <p>
+          Timeline: {scenario.years[0]} through{" "}
+          {scenario.years[scenario.years.length - 1]}
+        </p>
+      ) : null}
       <p>
         Starting Balance: ${scenario.startingBalance.toLocaleString("en-US")}
       </p>
@@ -166,8 +202,9 @@ function PersonForm({
 }: {
   person: { id: string; name: string; birthYear: number };
 }) {
-  const fetcher = useFetcher<typeof action>();
-  const errors: Errors = fetcher.data?.errors;
+  const fetcher = useFetcher<{ errors?: Errors; refusal?: RemoveRefusal }>();
+  const errors = fetcher.data?.errors;
+  const refusal = fetcher.data?.refusal;
   return (
     <fetcher.Form method="post">
       <div className="flex flex-wrap items-center gap-2">
@@ -196,6 +233,18 @@ function PersonForm({
         >
           Remove
         </button>
+        {refusal ? (
+          <div role="alert" className="basis-full text-sm text-red-700">
+            {refusal.message}
+            {refusal.usedBy.length > 0 ? (
+              <ul aria-label="Used by" className="list-disc pl-5">
+                {refusal.usedBy.map((use) => (
+                  <li key={use}>{use}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </fetcher.Form>
   );
@@ -220,6 +269,7 @@ function NewPersonForm() {
       <PersonFields
         nameLabel="New Person's name"
         birthYearLabel="New Person's birth year"
+        deathYearLabel="New Person's death Year"
         errors={errors}
       />
       <button

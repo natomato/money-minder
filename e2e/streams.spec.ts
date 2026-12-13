@@ -145,7 +145,9 @@ test.describe("Stream editor", () => {
     await expect
       .poll(() => yearsOnChart(page, "Pension"))
       .toEqual([2025, 2030]);
-    await expect(startCap).toHaveAttribute("data-end-cap", "year");
+    // Previewed at the Moment saving would create for the typed Year.
+    await expect(startCap).toHaveAttribute("data-end-cap", "moment");
+    await expect(startCap).toHaveAttribute("title", "Pension starts");
 
     // The Balance panel previews it too, amount included.
     const balance = page.getByRole("region", { name: "Balance" });
@@ -193,7 +195,10 @@ test.describe("Stream editor", () => {
       .getByLabel("Stop Moment")
       .selectOption({ label: "Alice dies (2028)" });
     await editor(page).getByRole("button", { name: "Save" }).click();
-    await expect(editor(page).getByRole("status")).toHaveText("Saved");
+    // "Care stops" was created for the Stream, which no longer uses it.
+    await expect(editor(page).getByRole("status")).toHaveText(
+      'Saved. Deleted the Moment "Care stops", which nothing else used',
+    );
     expect(await yearsOnChart(page, "Care")).toEqual([2026, 2028]);
   });
 
@@ -213,17 +218,83 @@ test.describe("Stream editor", () => {
     await expect(start.getByRole("radio", { name: "Length" })).toBeEnabled();
   });
 
-  test("the owner deletes a Stream", async ({ page }) => {
+  test("deleting a Stream deletes the Moments created for it and says so, keeping the user's own Moments", async ({
+    page,
+  }) => {
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
     await untilInteractive(page);
     await editor(page).getByRole("button", { name: "Delete Stream" }).click();
 
-    await expect(page).toHaveURL(`/scenarios/${scenarioId}`);
+    await expect(page).toHaveURL(/deletedMoment=Pension/);
     await expect(
       page.getByRole("region", { name: "Streams" }).getByRole("link", {
         name: "Pension",
       }),
     ).toHaveCount(0);
+    // The Moments panel's Calculated Years are statuses too.
+    await expect(
+      page.getByRole("status").filter({ hasText: "Stream deleted" }),
+    ).toHaveText(
+      'Stream deleted. Deleted the Moment "Pension stops", which nothing else used',
+    );
+    const moments = page.getByRole("region", { name: "Moments" });
+    await expect(
+      moments.getByRole("listitem", { name: "Pension stops" }),
+    ).toHaveCount(0);
+    await expect(
+      moments.getByRole("listitem", { name: "Bob retires" }),
+    ).toBeVisible();
+  });
+
+  test("a typed Year sets a Stream's Endpoint to a new Moment, and moving that Moment moves the Stream", async ({
+    page,
+  }) => {
+    await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
+
+    const start = startOrStop(page, "Start");
+    await start.getByRole("radio", { name: "Year" }).check();
+    await start.getByLabel("Start Year").fill("2025");
+    await editor(page).getByRole("button", { name: "Save" }).click();
+    await expect(editor(page).getByRole("status")).toHaveText("Saved");
+
+    await page.goto(`/scenarios/${scenarioId}`);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2025, 2030]);
+    const pensionStarts = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("listitem", { name: "Pension starts" });
+    await pensionStarts.getByLabel("Year").fill("2026");
+    await pensionStarts.getByLabel("Year").press("Enter");
+    await expect
+      .poll(() => yearsOnChart(page, "Pension"))
+      .toEqual([2026, 2030]);
+  });
+
+  test("switching a stop from through to until changes the Chart", async ({
+    page,
+  }) => {
+    await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
+    const stopChoice = startOrStop(page, "Stop").getByLabel(
+      "Stop through or until",
+    );
+    await expect(stopChoice).toHaveValue("inclusive");
+
+    await stopChoice.selectOption({ label: "until" });
+    // The Chart previews the Stream stopping the Year before its Moment.
+    await expect
+      .poll(() => yearsOnChart(page, "Pension"))
+      .toEqual([2027, 2029]);
+    await editor(page).getByRole("button", { name: "Save" }).click();
+    await expect(editor(page).getByRole("status")).toHaveText("Saved");
+
+    await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2029]);
+    await expect(
+      startOrStop(page, "Stop").getByLabel("Stop through or until"),
+    ).toHaveValue("exclusive");
   });
 
   test("a Stream can't be anchored to a Moment from another Scenario", async ({

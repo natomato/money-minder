@@ -3,28 +3,25 @@ import { expect, test } from "@playwright/test";
 
 import { deleteUserByEmail, loginAsNewUser, testEmail } from "./helpers";
 
+// A new Scenario's timeline starts at "Now", this Year.
+const THIS_YEAR = new Date().getFullYear();
+
 /** Fills in and submits the New Scenario form. */
 async function createScenario(
   page: Page,
   {
     name,
-    firstYear,
-    lastYear,
     startingBalance,
     people,
   }: {
     name: string;
-    firstYear: number;
-    lastYear: number;
     startingBalance: number;
-    people: { name: string; birthYear: number }[];
+    people: { name: string; birthYear: number; deathYear: number }[];
   },
 ) {
   await page.goto("/scenarios");
   await page.getByRole("link", { name: "New Scenario" }).click();
   await page.getByLabel("Scenario name").fill(name);
-  await page.getByLabel("First Year").fill(String(firstYear));
-  await page.getByLabel("Last Year").fill(String(lastYear));
   await page.getByLabel("Starting Balance").fill(String(startingBalance));
   for (const [index, person] of people.entries()) {
     const n = index + 1;
@@ -33,8 +30,19 @@ async function createScenario(
     await page
       .getByLabel(`Person ${n} birth year`)
       .fill(String(person.birthYear));
+    await page
+      .getByLabel(`Person ${n} death Year`)
+      .fill(String(person.deathYear));
+  }
+  if (people.length === 0) {
+    await page.getByRole("button", { name: "Remove Person 1" }).click();
   }
   await page.getByRole("button", { name: "Create Scenario" }).click();
+}
+
+/** A Person's ages in each Year from this Year for `years` Years. */
+function agesFromNow(birthYear: number, years: number) {
+  return Array.from({ length: years }, (_, i) => THIS_YEAR + i - birthYear);
 }
 
 function ages(page: Page, personName: string) {
@@ -66,12 +74,10 @@ test.describe("Scenarios and their Household", () => {
   }) => {
     await createScenario(page, {
       name: "Retire Early",
-      firstYear: 2025,
-      lastYear: 2030,
       startingBalance: 50000,
       people: [
-        { name: "Alice", birthYear: 1960 },
-        { name: "Bob", birthYear: 1962 },
+        { name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 3 },
+        { name: "Bob", birthYear: 1962, deathYear: THIS_YEAR + 5 },
       ],
     });
 
@@ -79,8 +85,9 @@ test.describe("Scenarios and their Household", () => {
     await expect(
       page.getByRole("heading", { name: "Retire Early" }),
     ).toBeVisible();
-    await expectAges(page, "Alice", [65, 66, 67, 68, 69, 70]);
-    await expectAges(page, "Bob", [63, 64, 65, 66, 67, 68]);
+    // The timeline runs from this Year through Bob's death, the last.
+    await expectAges(page, "Alice", agesFromNow(1960, 6));
+    await expectAges(page, "Bob", agesFromNow(1962, 6));
 
     await page.goto("/scenarios");
     await expect(
@@ -92,10 +99,8 @@ test.describe("Scenarios and their Household", () => {
     page,
   }) => {
     const scenario = {
-      firstYear: 2025,
-      lastYear: 2030,
       startingBalance: 0,
-      people: [],
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 5 }],
     };
     await createScenario(page, { ...scenario, name: "First" });
     await expect(page.getByRole("heading", { name: "First" })).toBeVisible();
@@ -120,33 +125,34 @@ test.describe("Scenarios and their Household", () => {
     ]);
   });
 
-  test("the owner can change the timeline, Starting Balance and People, and the Chart follows", async ({
+  test("the owner can change the Starting Balance and People, and the Chart follows", async ({
     page,
   }) => {
     await createScenario(page, {
       name: "Retire Early",
-      firstYear: 2025,
-      lastYear: 2030,
       startingBalance: 1000,
-      people: [{ name: "Alice", birthYear: 1960 }],
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR }],
     });
     await page.getByRole("link", { name: "Edit Household" }).click();
 
-    await page.getByLabel("First Year").fill("2026");
-    await page.getByLabel("Last Year").fill("2027");
     await page.getByLabel("Starting Balance").fill("2000");
     await page.getByRole("button", { name: "Save Scenario" }).click();
-    await expectAges(page, "Alice", [66, 67]);
+    await expectAges(page, "Alice", agesFromNow(1960, 1));
 
     await page.getByLabel("Name of Alice").fill("Alicia");
     await page.getByLabel("Birth year of Alice").fill("1950");
     await page.getByRole("button", { name: "Save Alice" }).click();
-    await expectAges(page, "Alicia", [76, 77]);
+    await expectAges(page, "Alicia", agesFromNow(1950, 1));
 
+    // Bob dies a Year later than Alicia, so the timeline grows by a Year.
     await page.getByLabel("New Person's name").fill("Bob");
     await page.getByLabel("New Person's birth year").fill("1970");
+    await page
+      .getByLabel("New Person's death Year")
+      .fill(String(THIS_YEAR + 1));
     await page.getByRole("button", { name: "Add Person" }).click();
-    await expectAges(page, "Bob", [56, 57]);
+    await expectAges(page, "Bob", agesFromNow(1970, 2));
+    await expectAges(page, "Alicia", agesFromNow(1950, 2));
 
     await page.getByRole("button", { name: "Remove Alicia" }).click();
     await expect(ages(page, "Alicia")).toHaveCount(0);
@@ -158,19 +164,114 @@ test.describe("Scenarios and their Household", () => {
     await expect(
       balance.getByRole("img", { name: /^Balance in / }),
     ).toHaveCount(2);
-    await expect(
-      balance.getByRole("img", { name: "Balance in 2026: 2,000" }),
-    ).toBeVisible();
-    await expect(
-      balance.getByRole("img", { name: "Balance in 2027: 2,000" }),
-    ).toBeVisible();
+    for (const year of [THIS_YEAR, THIS_YEAR + 1]) {
+      await expect(
+        balance.getByRole("img", { name: `Balance in ${year}: 2,000` }),
+      ).toBeVisible();
+    }
+  });
+
+  test("removing the last Person is refused, since the timeline runs through a death", async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Alone",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 2 }],
+    });
+    await page.getByRole("link", { name: "Edit Household" }).click();
+
+    await page.getByRole("button", { name: "Remove Alice" }).click();
+
+    await expect(page.getByRole("alert")).toHaveText(
+      "A Scenario has at least one Person, so the last can't be removed",
+    );
+    await expectAges(page, "Alice", agesFromNow(1960, 3));
+  });
+
+  test("moving a Person's Death Moment changes where the Chart ends", async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Retire Early",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 2 }],
+    });
+    const axis = page.getByRole("list", { name: "Years" });
+    await expect(axis.getByRole("listitem").last()).toHaveAttribute(
+      "data-year",
+      String(THIS_YEAR + 2),
+    );
+
+    const aliceDies = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("listitem", { name: "Alice dies", exact: true });
+    await aliceDies.getByLabel("Year").fill(String(THIS_YEAR + 4));
+    await aliceDies.getByLabel("Year").press("Enter");
+
+    await expect(axis.getByRole("listitem").last()).toHaveAttribute(
+      "data-year",
+      String(THIS_YEAR + 4),
+    );
+    await expectAges(page, "Alice", agesFromNow(1960, 5));
+  });
+
+  test('moving "Now" or the last Death Moment so that "Last Person dies" comes before "Now" is refused with the reason', async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Retire Early",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 2 }],
+    });
+    const axis = page.getByRole("list", { name: "Years" });
+    const moments = page.getByRole("region", { name: "Moments" });
+    const lastYearOnAxis = () =>
+      expect(axis.getByRole("listitem").last()).toHaveAttribute(
+        "data-year",
+        String(THIS_YEAR + 2),
+      );
+    await lastYearOnAxis();
+
+    const now = moments.getByRole("listitem", { name: "Now", exact: true });
+    await now.getByLabel("Year").fill(String(THIS_YEAR + 3));
+    await now.getByLabel("Year").press("Enter");
+    await expect(now.getByRole("alert")).toHaveText(
+      `"Last Person dies" (${THIS_YEAR + 2}) can't come before "Now" (${THIS_YEAR + 3}): the timeline runs at "Now" through "Last Person dies"`,
+    );
+
+    const aliceDies = moments.getByRole("listitem", {
+      name: "Alice dies",
+      exact: true,
+    });
+    await aliceDies.getByLabel("Year").fill(String(THIS_YEAR - 1));
+    await aliceDies.getByLabel("Year").press("Enter");
+    await expect(aliceDies.getByRole("alert")).toContainText(
+      `"Last Person dies" (${THIS_YEAR - 1}) can't come before "Now"`,
+    );
+    await lastYearOnAxis();
+  });
+
+  test("a new Scenario whose People all die before this Year is refused with the reason", async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Too late",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1940, deathYear: THIS_YEAR - 1 }],
+    });
+
+    await expect(page).toHaveURL("/scenarios/new");
+    await expect(page.getByRole("alert")).toHaveText(
+      `"Last Person dies" (${THIS_YEAR - 1}) can't come before "Now" (${THIS_YEAR}): the timeline runs at "Now" through "Last Person dies"`,
+    );
+    await page.goto("/scenarios");
+    await expect(page.getByText("No Scenarios yet")).toBeVisible();
   });
 
   test("invalid input is rejected with a message", async ({ page }) => {
     await createScenario(page, {
       name: " ",
-      firstYear: 2030,
-      lastYear: 2025,
       startingBalance: 0,
       people: [],
     });
@@ -178,7 +279,7 @@ test.describe("Scenarios and their Household", () => {
     await expect(page).toHaveURL("/scenarios/new");
     await expect(page.getByText("Name is required")).toBeVisible();
     await expect(
-      page.getByText("Last Year can't be before First Year"),
+      page.getByText("A Scenario needs at least one Person"),
     ).toBeVisible();
 
     await page.goto("/scenarios");
@@ -189,10 +290,8 @@ test.describe("Scenarios and their Household", () => {
     page,
   }) => {
     const household = {
-      firstYear: 2025,
-      lastYear: 2026,
       startingBalance: 0,
-      people: [{ name: "Alice", birthYear: 1960 }],
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 1 }],
     };
     await createScenario(page, { ...household, name: "Original" });
     await expect(page.getByRole("heading", { name: "Original" })).toBeVisible();
@@ -203,9 +302,9 @@ test.describe("Scenarios and their Household", () => {
     await page.getByRole("link", { name: "Edit Household" }).click();
     await page.getByLabel("Birth year of Alice").fill("1950");
     await page.getByRole("button", { name: "Save Alice" }).click();
-    await expectAges(page, "Alice", [75, 76]);
+    await expectAges(page, "Alice", agesFromNow(1950, 2));
 
     await page.goto(originalUrl);
-    await expectAges(page, "Alice", [65, 66]);
+    await expectAges(page, "Alice", agesFromNow(1960, 2));
   });
 });

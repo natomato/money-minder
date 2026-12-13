@@ -1,12 +1,21 @@
 // The Stream editor: name, color, Income or Expense, an amount entered per
-// month or per Year, and a Start and a Stop that are each a Year, a Moment or
-// a Length. As values change, the Chart previews the Stream (see
-// `StreamPreview`); nothing is stored until it's saved.
+// month or per Year, and a Start and a Stop that are each a typed Year (saved
+// as a new Moment created for the Stream), an existing Moment or a Length.
+// An Anchor (a typed Year or a Moment) is at or after for a Start, and
+// through or until for a Stop. As values change, the Chart previews the
+// Stream (see `StreamPreview`); nothing is stored until it's saved.
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { Form, useOutletContext } from "react-router";
 
-import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import { deletedMomentsMessage } from "~/components/deleted-moments-message";
+import type {
+  EditableStream,
+  EndpointChoice,
+  MomentCalculation,
+} from "~/scenario/edits";
+import { momentKind, storedOrDefaultInclusive } from "~/scenario/edits";
+import type { Side, StreamInput } from "~/scenario/projection";
 import type { StreamErrors } from "~/scenario/stream-form";
 import { parseAmountPerYear, parseStartOrStop } from "~/scenario/stream-form";
 import { PALETTE_COLORS } from "~/utils/palette";
@@ -19,16 +28,18 @@ export interface StreamDraft {
   color: string;
   direction: StreamInput["direction"];
   amountPerYear: StreamInput["amountPerYear"];
-  start: Anchor | Length;
-  stop: Anchor | Length;
+  start: EndpointChoice;
+  stop: EndpointChoice;
 }
 
 /**
  * What the Scenario page gives the editor (as its Outlet context): the
- * Scenario's Moments and Years, and a way to preview a Stream on the Chart.
+ * Scenario's Moments, Streams (for the default of a new Anchor) and Years,
+ * and a way to preview a Stream on the Chart.
  */
 export interface StreamEditorContext {
   moments: EditorMoment[];
+  streams: Pick<EditableStream, "id" | "start" | "stop">[];
   years: number[];
   previewStream: (draft: StreamDraft | null) => void;
 }
@@ -41,12 +52,12 @@ export interface EditedStream {
   direction: string;
   amountPerYear: number;
   startKind: string;
-  startYear: number | null;
   startMomentId: string | null;
+  startInclusive: boolean;
   startLength: number | null;
   stopKind: string;
-  stopYear: number | null;
   stopMomentId: string | null;
+  stopInclusive: boolean;
   stopLength: number | null;
 }
 
@@ -59,26 +70,59 @@ interface EditorMoment {
   name: string;
   year: number | null;
   /** Set for a Calculated Moment. */
-  calculation: unknown;
+  calculation: MomentCalculation | null;
 }
 
+/** What an Endpoint is set to: a typed Year, a Moment or a Length. */
 type Kind = "year" | "moment" | "length";
 
 export function StreamEditor({
   stream,
   errors,
   saved,
+  deletedMoments = [],
 }: {
   /** The Stream to edit, or undefined to add one. */
   stream?: EditedStream;
   errors?: StreamErrors & { form?: string };
   saved?: boolean;
+  /** The Moments created for a Stream that saving left unused, so deleted. */
+  deletedMoments?: string[];
 }) {
-  const { moments, years, previewStream } =
+  const { moments, streams, years, previewStream } =
     useOutletContext<StreamEditorContext>();
   const [startKind, setStartKind] = useState(kindOf(stream?.startKind));
   const [stopKind, setStopKind] = useState(kindOf(stream?.stopKind));
   const [amountPerYear, setAmountPerYear] = useState(stream?.amountPerYear);
+
+  const sortedMoments = [...moments].sort(
+    (a, b) =>
+      (a.year ?? Infinity) - (b.year ?? Infinity) ||
+      a.name.localeCompare(b.name),
+  );
+
+  /**
+   * Whether an Anchor the editor shows is Inclusive until the owner changes
+   * it: the edit module's stored-or-default choice. A Typed Year makes a new
+   * Moment, so its Anchor is the first linked: Inclusive.
+   */
+  function inclusiveFor(
+    side: Side,
+    kind: Kind,
+    momentId: string | undefined,
+  ): boolean {
+    if (kind !== "moment" || momentId === undefined) return true;
+    return storedOrDefaultInclusive({ streams }, stream?.id, side, momentId);
+  }
+  const initialMomentId = (side: Side) =>
+    (side === "start" ? stream?.startMomentId : stream?.stopMomentId) ??
+    sortedMoments[0]?.id;
+  const [startInclusive, setStartInclusive] = useState(() =>
+    inclusiveFor("start", startKind, initialMomentId("start")),
+  );
+  const [stopInclusive, setStopInclusive] = useState(() =>
+    inclusiveFor("stop", stopKind, initialMomentId("stop")),
+  );
 
   // The Chart stops previewing once the editor closes.
   useEffect(() => () => previewStream(null), [previewStream]);
@@ -102,12 +146,6 @@ export function StreamEditor({
       stop,
     });
   }
-
-  const sortedMoments = [...moments].sort(
-    (a, b) =>
-      (a.year ?? Infinity) - (b.year ?? Infinity) ||
-      a.name.localeCompare(b.name),
-  );
 
   return (
     <section id="stream-editor" aria-label="Stream editor">
@@ -186,6 +224,9 @@ export function StreamEditor({
           stream={stream}
           kind={startKind}
           onKindChange={setStartKind}
+          inclusive={startInclusive}
+          onInclusiveChange={setStartInclusive}
+          inclusiveFor={inclusiveFor}
           lengthDisabled={stopKind === "length"}
           moments={sortedMoments}
           defaultYear={years[0]}
@@ -195,6 +236,9 @@ export function StreamEditor({
           stream={stream}
           kind={stopKind}
           onKindChange={setStopKind}
+          inclusive={stopInclusive}
+          onInclusiveChange={setStopInclusive}
+          inclusiveFor={inclusiveFor}
           lengthDisabled={startKind === "length"}
           moments={sortedMoments}
           defaultYear={years[years.length - 1]}
@@ -208,6 +252,9 @@ export function StreamEditor({
         {saved && !errors ? (
           <p role="status" className="text-sm text-green-700">
             Saved
+            {deletedMoments.length > 0
+              ? `. ${deletedMomentsMessage(deletedMoments)}`
+              : null}
           </p>
         ) : null}
 
@@ -232,29 +279,47 @@ export function StreamEditor({
 /**
  * A Start or Stop: a choice of Year, Moment or Length, then the input for
  * that choice. The inputs for the other choices stay in the form, hidden, so
- * switching back keeps what was typed; only the chosen one counts.
+ * switching back keeps what was typed; only the chosen one counts. A Year or
+ * a Moment also chooses at or after (Start), or through or until (Stop);
+ * linking another Moment, or switching between Year and Moment, shows that
+ * link's default again.
  */
 function StartOrStopInputs({
   which,
   stream,
   kind,
   onKindChange,
+  inclusive,
+  onInclusiveChange,
+  inclusiveFor,
   lengthDisabled,
   moments,
   defaultYear,
 }: {
-  which: "start" | "stop";
+  which: Side;
   stream?: EditedStream;
   kind: Kind;
   onKindChange: (kind: Kind) => void;
+  inclusive: boolean;
+  onInclusiveChange: (inclusive: boolean) => void;
+  inclusiveFor: (
+    side: Side,
+    kind: Kind,
+    momentId: string | undefined,
+  ) => boolean;
   lengthDisabled: boolean;
   moments: EditorMoment[];
   defaultYear: number;
 }) {
   const legend = which === "start" ? "Start" : "Stop";
-  const year = which === "start" ? stream?.startYear : stream?.stopYear;
   const momentId =
     which === "start" ? stream?.startMomentId : stream?.stopMomentId;
+  const [selectedMomentId, setSelectedMomentId] = useState(
+    momentId ?? moments[0]?.id,
+  );
+  const [inclusiveLabel, exclusiveLabel] =
+    which === "start" ? ["at", "after"] : ["through", "until"];
+  const year = moments.find((m) => m.id === momentId)?.year;
   const length = which === "start" ? stream?.startLength : stream?.stopLength;
   const choices: { kind: Kind; label: string; disabled: boolean }[] = [
     { kind: "year", label: "Year", disabled: false },
@@ -272,11 +337,29 @@ function StartOrStopInputs({
             value={choice.kind}
             checked={kind === choice.kind}
             disabled={choice.disabled}
-            onChange={() => onKindChange(choice.kind)}
+            onChange={() => {
+              onKindChange(choice.kind);
+              onInclusiveChange(
+                inclusiveFor(which, choice.kind, selectedMomentId),
+              );
+            }}
           />
           {choice.label}
         </label>
       ))}
+      <select
+        name={`${which}Inclusive`}
+        aria-label={`${legend} ${inclusiveLabel} or ${exclusiveLabel}`}
+        value={inclusive ? "inclusive" : "exclusive"}
+        onChange={(event) =>
+          onInclusiveChange(event.currentTarget.value === "inclusive")
+        }
+        hidden={kind === "length"}
+        className={INPUT}
+      >
+        <option value="inclusive">{inclusiveLabel}</option>
+        <option value="exclusive">{exclusiveLabel}</option>
+      </select>
       <input
         name={`${which}Year`}
         aria-label={`${legend} Year`}
@@ -286,10 +369,18 @@ function StartOrStopInputs({
         hidden={kind !== "year"}
         className={`${INPUT} w-24`}
       />
+      <span hidden={kind !== "year"} className="text-sm text-slate-500">
+        saved as a new Moment
+      </span>
       <select
         name={`${which}Moment`}
         aria-label={`${legend} Moment`}
-        defaultValue={momentId ?? moments[0]?.id}
+        value={selectedMomentId}
+        onChange={(event) => {
+          const id = event.currentTarget.value;
+          setSelectedMomentId(id);
+          onInclusiveChange(inclusiveFor(which, "moment", id));
+        }}
         hidden={kind !== "moment"}
         className={INPUT}
       >
@@ -317,9 +408,10 @@ function StartOrStopInputs({
 }
 
 /** A Moment's name and resolved Year, marking a Calculated Moment. */
-function momentLabel({ name, year, calculation }: EditorMoment): string {
-  const resolved = year === null ? "no Year" : String(year);
-  return `${name} (${calculation ? `calculated: ${resolved}` : resolved})`;
+function momentLabel(moment: EditorMoment): string {
+  const resolved = moment.year === null ? "no Year" : String(moment.year);
+  const calculated = momentKind(moment) !== "simple";
+  return `${moment.name} (${calculated ? `calculated: ${resolved}` : resolved})`;
 }
 
 function kindOf(kind: string | undefined): Kind {

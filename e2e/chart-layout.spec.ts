@@ -3,42 +3,47 @@ import { expect, test } from "@playwright/test";
 
 import { prisma } from "~/db.server";
 
-import { deleteUserByEmail, loginAsNewUser, testEmail } from "./helpers";
+import {
+  addTimeline,
+  deleteUserByEmail,
+  loginAsNewUser,
+  momentCreatedFor,
+  testEmail,
+} from "./helpers";
 
 /**
- * A Scenario from 2024 to 2033 with two People, one Moment, and Streams whose
- * ends are set every possible way, plus one Invalid Stream.
+ * A Scenario from 2024 to 2033 with two People, the Moment "Bob retires",
+ * Moments created for Streams, and Streams whose ends are set every possible
+ * way, plus one Empty Stream.
  */
 async function createLayoutScenario(ownerId: string) {
   const scenario = await prisma.scenario.create({
     data: {
       name: `Chart Layout ${Date.now()}`,
-      firstYear: 2024,
-      lastYear: 2033,
       startingBalance: 10000,
       ownerId,
-      people: {
-        create: [
-          { name: "Alice", birthYear: 1960 },
-          { name: "Bob", birthYear: 1962 },
-        ],
-      },
     },
   });
   const scenarioId = scenario.id;
+  await addTimeline(scenarioId, 2024, [
+    { name: "Alice", birthYear: 1960, deathYear: 2033 },
+    { name: "Bob", birthYear: 1962, deathYear: 2033 },
+  ]);
   const bobRetires = await prisma.moment.create({
     data: { name: "Bob retires", year: 2027, color: "RED", scenarioId },
   });
+  const createdFor = (name: string, year: number, color: string) =>
+    momentCreatedFor(scenarioId, name, year, color);
   await prisma.stream.createMany({
     data: [
-      // Starts at a Year, stops at a Moment.
+      // Starts at a Moment created for it, stops at a Moment.
       {
         name: "Salary",
         direction: "income",
         amountPerYear: 30000,
         color: "SKY_BLUE",
-        startKind: "year",
-        startYear: 2024,
+        startKind: "moment",
+        startMomentId: await createdFor("Salary starts", 2024, "SKY_BLUE"),
         stopKind: "moment",
         stopMomentId: bobRetires.id,
         scenarioId,
@@ -55,28 +60,28 @@ async function createLayoutScenario(ownerId: string) {
         stopLength: 3,
         scenarioId,
       },
-      // Year to Year; large enough to take the Balance below zero.
+      // Large enough to take the Balance below zero.
       {
         name: "Rent",
         direction: "expense",
         amountPerYear: 25000,
         color: "ORANGE",
-        startKind: "year",
-        startYear: 2024,
-        stopKind: "year",
-        stopYear: 2033,
+        startKind: "moment",
+        startMomentId: await createdFor("Rent starts", 2024, "ORANGE"),
+        stopKind: "moment",
+        stopMomentId: await createdFor("Rent stops", 2033, "ORANGE"),
         scenarioId,
       },
-      // Stops before it starts: an Invalid Stream.
+      // Stops before it starts: an Empty Stream.
       {
-        name: "Broken Lease",
+        name: "Old Lease",
         direction: "expense",
         amountPerYear: 5000,
         color: "GREEN",
-        startKind: "year",
-        startYear: 2030,
-        stopKind: "year",
-        stopYear: 2026,
+        startKind: "moment",
+        startMomentId: await createdFor("Old Lease starts", 2030, "GREEN"),
+        stopKind: "moment",
+        stopMomentId: await createdFor("Old Lease stops", 2026, "GREEN"),
         scenarioId,
       },
     ],
@@ -177,7 +182,7 @@ test.describe("the Chart", () => {
     expect(dotColor).toBe(await paletteBackground(page, "bg-red-500"));
   });
 
-  test("caps each end of a Stream by how it is set: a Moment-colored dot, a square block, or nothing for a Length", async ({
+  test("caps each end of a Stream by how it is set: a dot in its Moment's color, or nothing for a Length", async ({
     page,
   }) => {
     const dot = page.getByRole("img", { name: "Bob retires, 2027" });
@@ -188,16 +193,15 @@ test.describe("the Chart", () => {
     const salary = stream(page, "Salary");
     const salaryStart = salary.locator('[data-side="start"]');
     const salaryStop = salary.locator('[data-side="stop"]');
-    await expect(salaryStart).toHaveAttribute("data-end-cap", "year");
+    await expect(salaryStart).toHaveAttribute("data-end-cap", "moment");
     await expect(salaryStop).toHaveAttribute("data-end-cap", "moment");
     expect(
       await salaryStop.evaluate((el) => getComputedStyle(el).backgroundColor),
     ).toBe(momentColor);
-    const square = await box(salaryStart);
-    expect(square.width).toBeCloseTo(square.height, 0);
+    // "Salary starts", the Moment created for the Salary, has its color.
     expect(
-      await salaryStart.evaluate((el) => getComputedStyle(el).borderRadius),
-    ).toBe("0px");
+      await salaryStart.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe(await paletteBackground(page, "bg-sky-500"));
 
     const pension = stream(page, "Pension");
     await expect(pension.locator('[data-side="start"]')).toHaveAttribute(
@@ -207,14 +211,14 @@ test.describe("the Chart", () => {
     await expect(pension.locator('[data-side="stop"]')).toHaveCount(0);
   });
 
-  test("shows an Invalid Stream, marked as invalid", async ({ page }) => {
-    const broken = stream(page, "Broken Lease");
-    await expect(
-      broken.getByRole("link", { name: "Broken Lease" }),
-    ).toBeVisible();
-    await expect(broken.getByTestId("stream-line")).toBeVisible();
-    await expect(broken.getByText("Invalid")).toBeVisible();
-    await expect(stream(page, "Rent").getByText("Invalid")).toHaveCount(0);
+  test("shows an Empty Stream by name only: no line, no warning", async ({
+    page,
+  }) => {
+    const empty = stream(page, "Old Lease");
+    await expect(empty.getByRole("link", { name: "Old Lease" })).toBeVisible();
+    await expect(empty.getByTestId("stream-line")).toHaveCount(0);
+    await expect(empty.locator("[data-end-cap]")).toHaveCount(0);
+    await expect(empty).toHaveText("Old Lease");
   });
 
   test("shows one labelled row of ages per Person beneath the Year axis", async ({

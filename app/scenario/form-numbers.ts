@@ -5,6 +5,9 @@
 export const EARLIEST_YEAR = 1900;
 export const LATEST_YEAR = 2200;
 
+/** The most Years an Offset Moment can be from its input. */
+export const MAX_OFFSET_YEARS = LATEST_YEAR - EARLIEST_YEAR;
+
 /**
  * A whole number, possibly negative, or undefined. At most 15 digits, so it
  * is always exact.

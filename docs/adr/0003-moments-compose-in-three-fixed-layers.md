@@ -4,7 +4,9 @@ status: accepted
 
 # Moments compose in three fixed layers
 
-A Moment is a Simple Moment (the user sets its Year), a Compared Moment (the earliest or latest of two or more Simple Moments), or an Offset Moment (N Years before or after one Simple or Compared Moment). Nothing takes an Offset Moment as its input, so Moments resolve in three passes (Simple, then Compared, then Offset) and can never form a cycle. The layers still cover what users describe, such as "we move into a nursing home 2 Years before the last of us dies", while a pair of Moments defined from each other ("Mortgage paid off is 3 Years before Retire"; "Retire is the latest of Bob turns 65 and Mortgage paid off") is refused. Project scheduling tools make the same choice: one point plus a lag, not a formula language.
+A Moment is a Simple Moment (the user sets its Year), a Compared Moment (the earliest or latest of one or more Simple Moments), or an Offset Moment (N Years before or after one Simple or Compared Moment). Nothing takes an Offset Moment as its input, so Moments resolve in three passes (Simple, then Compared, then Offset) and can never form a cycle. The layers still cover what users describe, such as "we move into a nursing home 2 Years before the last of us dies", while a pair of Moments defined from each other ("Mortgage paid off is 3 Years before Retire"; "Retire is the latest of Bob turns 65 and Mortgage paid off") is refused. Project scheduling tools make the same choice: one point plus a lag, not a formula language.
+
+_Changed 2026-12-12_: a Compared Moment took "two or more" Simple Moments; it now takes one or more, so "Last Person dies", the latest of the Death Moments, works for a Household of one Person.
 
 ## Examples
 
