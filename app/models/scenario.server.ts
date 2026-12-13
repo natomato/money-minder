@@ -8,6 +8,8 @@ import type {
   StreamInput,
 } from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
+import type { StreamFields } from "~/scenario/stream-form";
+import { streamProblems } from "~/scenario/stream-form";
 
 type ScenarioRecord = Prisma.ScenarioGetPayload<{
   include: { people: true; moments: true; streams: true };
@@ -126,26 +128,100 @@ export async function changeScenario<T>(
 
 const ROLLBACK = Symbol("not found: roll back");
 
-/** Changes a Stream's name, direction and yearly amount; its start and stop are kept. */
+/**
+ * Thrown when a Stream write breaks the rules every Stream must meet (see
+ * `streamProblems`). Callers are expected to check first, so this is a bug.
+ */
+export class InvalidStreamError extends Error {}
+
+/**
+ * Adds a Stream to a Scenario. Refused as not found when a Moment it's
+ * anchored to belongs to another Scenario.
+ */
+export function addStream(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  fields: StreamFields,
+) {
+  assertValidStream(fields);
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
+    return tx.stream.create({
+      data: { ...streamColumns(fields), scenarioId },
+    });
+  });
+}
+
+/**
+ * Replaces everything about a Stream: its name, color, direction, amount,
+ * start and stop. Refused as not found when a Moment it's anchored to
+ * belongs to another Scenario.
+ */
 export function updateStream(
   viewer: Viewer,
-  {
-    id,
-    scenarioId,
-    name,
-    direction,
-    amountPerYear,
-  }: Pick<Stream, "id" | "scenarioId" | "name" | "amountPerYear"> & {
-    direction: StreamInput["direction"];
-  },
+  scenarioId: Scenario["id"],
+  id: Stream["id"],
+  fields: StreamFields,
 ) {
+  assertValidStream(fields);
   return changeScenario(scenarioId, viewer, async (tx) => {
+    if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
     const { count } = await tx.stream.updateMany({
       where: { id, scenarioId },
-      data: { name, direction, amountPerYear },
+      data: streamColumns(fields),
     });
     return count > 0 ? null : NOT_FOUND;
   });
+}
+
+/** Deletes a Stream. */
+export function deleteStream(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  id: Stream["id"],
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.stream.deleteMany({ where: { id, scenarioId } });
+    return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+function assertValidStream(fields: StreamFields) {
+  const problems = Object.values(streamProblems(fields));
+  if (problems.length > 0) throw new InvalidStreamError(problems.join(". "));
+}
+
+/** Whether every Moment the Stream is anchored to is in this Scenario. */
+async function momentsAreIn(
+  tx: Prisma.TransactionClient,
+  scenarioId: Scenario["id"],
+  { start, stop }: StreamFields,
+) {
+  const momentIds = new Set(
+    [start, stop].flatMap((end) =>
+      end.kind === "moment" ? [end.momentId] : [],
+    ),
+  );
+  if (momentIds.size === 0) return true;
+  const count = await tx.moment.count({
+    where: { id: { in: [...momentIds] }, scenarioId },
+  });
+  return count === momentIds.size;
+}
+
+/** A Stream's fields as stored: each end is a kind plus that kind's column. */
+function streamColumns({ start, stop, ...rest }: StreamFields) {
+  return {
+    ...rest,
+    startKind: start.kind,
+    startYear: start.kind === "year" ? start.year : null,
+    startMomentId: start.kind === "moment" ? start.momentId : null,
+    startLength: start.kind === "length" ? start.years : null,
+    stopKind: stop.kind,
+    stopYear: stop.kind === "year" ? stop.year : null,
+    stopMomentId: stop.kind === "moment" ? stop.momentId : null,
+    stopLength: stop.kind === "length" ? stop.years : null,
+  };
 }
 
 /**

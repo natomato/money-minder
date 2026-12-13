@@ -65,7 +65,10 @@ test.describe("a private Scenario is only open to its owner", () => {
     await expect(page.getByRole("heading", { name: "Balance" })).toBeVisible();
 
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
-    await page.getByLabel("Name:").fill("Pension");
+    await page
+      .getByRole("region", { name: "Stream editor" })
+      .getByLabel("Name")
+      .fill("Pension");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("link", { name: "Pension" })).toBeVisible();
   });
@@ -100,7 +103,18 @@ test.describe("a private Scenario is only open to its owner", () => {
       const response = await page.request.post(
         `/scenarios/${scenarioId}/streams/${streamId}`,
         {
-          form: { name: "Hijacked", direction: "expense", amountPerYear: "1" },
+          form: {
+            intent: "save",
+            name: "Hijacked",
+            color: "RED",
+            direction: "expense",
+            amount: "1",
+            amountPer: "year",
+            startKind: "year",
+            startYear: "2024",
+            stopKind: "year",
+            stopYear: "2030",
+          },
           headers: { Origin: baseURL ?? "" },
         },
       );
@@ -108,7 +122,11 @@ test.describe("a private Scenario is only open to its owner", () => {
 
       const ownersView = await ownerPage(browser);
       await ownersView.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
-      await expect(ownersView.getByLabel("Name:")).toHaveValue("Salary");
+      await expect(
+        ownersView
+          .getByRole("region", { name: "Stream editor" })
+          .getByLabel("Name"),
+      ).toHaveValue("Salary");
     });
   }
 });

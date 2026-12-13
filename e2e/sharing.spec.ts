@@ -125,7 +125,18 @@ test.describe("sharing a Scenario", () => {
       const streamChange = await page.request.post(
         `/scenarios/${scenarioId}/streams/${streamId}`,
         {
-          form: { name: "Hijacked", direction: "expense", amountPerYear: "1" },
+          form: {
+            intent: "save",
+            name: "Hijacked",
+            color: "RED",
+            direction: "expense",
+            amount: "1",
+            amountPer: "year",
+            startKind: "year",
+            startYear: "2024",
+            stopKind: "year",
+            stopYear: "2030",
+          },
           headers,
         },
       );
@@ -138,8 +149,16 @@ test.describe("sharing a Scenario", () => {
       expect(sharingChange.status()).toBe(404);
 
       await owners.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
-      await expect(owners.getByLabel("Name:")).toHaveValue("Salary");
-      await expect(owners.getByLabel("Amount per Year:")).toHaveValue("50000");
+      await expect(
+        owners
+          .getByRole("region", { name: "Stream editor" })
+          .getByLabel("Name"),
+      ).toHaveValue("Salary");
+      await expect(
+        owners
+          .getByRole("region", { name: "Stream editor" })
+          .getByLabel("Amount", { exact: true }),
+      ).toHaveValue("50000");
       await owners.goto(`/scenarios/${scenarioId}`);
       await expect(
         owners.getByText("Shared: anyone with the link"),

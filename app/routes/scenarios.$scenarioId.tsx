@@ -1,6 +1,8 @@
+import { useState } from "react";
 import type { LoaderFunctionArgs } from "react-router";
 import {
   data,
+  Link,
   NavLink,
   Outlet,
   useLoaderData,
@@ -9,10 +11,17 @@ import {
 } from "react-router";
 import invariant from "tiny-invariant";
 
+import type { ChartStreamProjection } from "~/chart/StreamsPanel";
 import { StreamsPanel } from "~/chart/StreamsPanel";
 import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
+import type {
+  StreamDraft,
+  StreamEditorContext,
+} from "~/components/stream-editor";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
+import type { Anchor, Length } from "~/scenario/projection";
+import { projectScenario } from "~/scenario/projection";
 import { getUserId } from "~/session.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
@@ -25,8 +34,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
 export default function ChartPage() {
   const { scenario, canEdit } = useLoaderData<typeof loader>();
+  // The Stream being edited, as the Stream editor currently shows it.
+  const [draft, setDraft] = useState<StreamDraft | null>(null);
 
-  const streams = scenario.streams.map((projection) => {
+  const stored: ChartStreamProjection[] = scenario.streams.map((projection) => {
     const { record } = projection.stream;
     return {
       ...projection,
@@ -40,6 +51,14 @@ export default function ChartPage() {
       },
     };
   });
+  const streams = draft
+    ? withPreview(stored, previewProjection(draft, scenario))
+    : stored;
+  const editorContext: StreamEditorContext = {
+    moments: scenario.moments,
+    years: scenario.years,
+    previewStream: setDraft,
+  };
 
   return (
     <main className="m-4 flex flex-col gap-4">
@@ -61,9 +80,74 @@ export default function ChartPage() {
         people={scenario.people}
         ages={scenario.ages}
       />
-      <Outlet />
+      {canEdit ? (
+        <p>
+          <Link to="streams/new" className="text-blue-700 underline">
+            Add Stream
+          </Link>
+        </p>
+      ) : null}
+      <Outlet context={editorContext} />
     </main>
   );
+}
+
+/** The Chart's Streams with the previewed one in place of (or after) its stored self. */
+function withPreview(
+  stored: ChartStreamProjection[],
+  preview: ChartStreamProjection,
+): ChartStreamProjection[] {
+  const isEdited = stored.some((s) => s.stream.id === preview.stream.id);
+  return isEdited
+    ? stored.map((s) => (s.stream.id === preview.stream.id ? preview : s))
+    : [...stored, preview];
+}
+
+/** Where a Stream the editor shows would sit on the Chart. */
+function previewProjection(
+  draft: StreamDraft,
+  scenario: {
+    years: number[];
+    moments: { id: string; year: number }[];
+  },
+): ChartStreamProjection {
+  const id = draft.id ?? NEW_STREAM_ID;
+  const [projection] = projectScenario({
+    firstYear: scenario.years[0],
+    lastYear: scenario.years[scenario.years.length - 1],
+    startingBalance: 0,
+    people: [],
+    moments: scenario.moments.map(({ id, year }) => ({ id, year })),
+    streams: [
+      {
+        id,
+        direction: draft.direction,
+        amountPerYear: 0,
+        start: draft.start,
+        stop: draft.stop,
+      },
+    ],
+  }).streams;
+  return {
+    ...projection,
+    stream: {
+      id,
+      name: draft.name,
+      color: draft.color,
+      direction: draft.direction,
+      start: storedEnd(draft.start),
+      stop: storedEnd(draft.stop),
+    },
+  };
+}
+
+const NEW_STREAM_ID = "new";
+
+function storedEnd(end: Anchor | Length) {
+  return {
+    kind: end.kind,
+    momentId: end.kind === "moment" ? end.momentId : null,
+  };
 }
 
 export function ErrorBoundary() {
