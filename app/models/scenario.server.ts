@@ -57,6 +57,7 @@ export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
     id: record.id,
     name: record.name,
     shared: record.shared,
+    people: record.people,
     moments: record.moments,
     ...projection,
   };

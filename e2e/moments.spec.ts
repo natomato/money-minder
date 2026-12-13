@@ -2,8 +2,6 @@ import { faker } from "@faker-js/faker";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { shorten } from "~/utils";
-
 import {
   createScenarioWithMoment,
   deleteUserByEmail,
@@ -17,10 +15,15 @@ function testEmail() {
 // The Chart's timeline starts in 2024, so 2024 is grid column 1.
 const FIRST_YEAR = 2024;
 
-/** The first Year the Chart draws a Stream's bar from. */
+/** The first Year the Chart draws a Stream's line from. */
 async function firstYearOnChart(page: Page, streamId: string) {
-  const bar = page.locator(`[id="${shorten(streamId)}"]`);
-  const column = await bar.evaluate((el) => el.style.gridColumnStart);
+  // The line sits inside the element spanning the Stream's grid columns.
+  const span = page
+    .getByRole("listitem")
+    .filter({ has: page.locator(`a[href$="/streams/${streamId}"]`) })
+    .getByTestId("stream-line")
+    .locator("..");
+  const column = await span.evaluate((el) => el.style.gridColumnStart);
   return Number(column) + FIRST_YEAR - 1;
 }
 

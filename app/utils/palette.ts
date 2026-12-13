@@ -23,6 +23,28 @@ export const PALETTE_CLASSES: Record<PaletteColor, string> = {
   DEFAULT: "bg-slate-500",
 } as const;
 
+/** Text in a palette color, e.g. a Stream's name. */
+export const PALETTE_TEXT_CLASSES: Record<PaletteColor, string> = {
+  SKY_BLUE: "text-sky-500",
+  RED: "text-red-500",
+  PURPLE: "text-purple-500",
+  ORANGE: "text-orange-500",
+  GREEN: "text-green-500",
+  YELLOW: "text-yellow-500",
+  DEFAULT: "text-slate-500",
+} as const;
+
+/** A border in a palette color, e.g. an Invalid Stream's dashed line. */
+export const PALETTE_BORDER_CLASSES: Record<PaletteColor, string> = {
+  SKY_BLUE: "border-sky-500",
+  RED: "border-red-500",
+  PURPLE: "border-purple-500",
+  ORANGE: "border-orange-500",
+  GREEN: "border-green-500",
+  YELLOW: "border-yellow-500",
+  DEFAULT: "border-slate-500",
+} as const;
+
 /** The stored palette name, or DEFAULT if it isn't one. */
 export function paletteColor(color: string, name: string): PaletteColor {
   if (color in PALETTE) {
