@@ -11,6 +11,7 @@ import {
 } from "react-router";
 import invariant from "tiny-invariant";
 
+import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
 import { getUserId } from "~/session.server";
@@ -239,6 +240,11 @@ export default function ChartPage() {
       {canEdit ? (
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
+      <MomentsPanel
+        scenarioId={scenario.id}
+        moments={scenario.moments}
+        canEdit={canEdit}
+      />
       <section className="h-80 w-full font-sans text-2xl">
         <Grid rows={incomes.length} cols={gridCols}>
           {incomes.map((income, index) => (
