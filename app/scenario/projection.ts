@@ -2,9 +2,11 @@
 // Moments, Streams) into what happens in each Year. Pure: no database, no UI.
 // Vocabulary follows GLOSSARY.md.
 
-/** What fixes the Year a Stream starts or stops: a Year, or a Moment. */
-export type Anchor =
-  { kind: "year"; year: number } | { kind: "moment"; momentId: string };
+/** What fixes the Year a Stream starts or stops: a Moment. */
+export interface Anchor {
+  kind: "moment";
+  momentId: string;
+}
 
 /** How many Years a Stream lasts, counting its first Year; replaces the start or the stop Anchor. */
 export interface Length {
@@ -207,7 +209,6 @@ function resolveYears(
   momentYears: Map<string, number>,
 ): YearSpan | null {
   const anchorYear = (startOrStop: Anchor | Length): number | undefined => {
-    if (startOrStop.kind === "year") return startOrStop.year;
     if (startOrStop.kind === "moment") {
       return momentYears.get(startOrStop.momentId);
     }

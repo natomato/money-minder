@@ -28,6 +28,12 @@ export interface EditableMoment {
   color: string;
   year: number | null;
   calculation: MomentCalculation | null;
+  /**
+   * True for a Moment created for a Stream (from a typed Year), which is
+   * deleted once nothing uses it; false for one the user created on its own,
+   * which stays.
+   */
+  createdForStream: boolean;
 }
 
 /** A Stream as edits see it: what it is called, and its start and stop. */
@@ -80,7 +86,10 @@ export function addMoment(
   if (problem) return new Refusal(problem);
   return {
     ...scenario,
-    moments: [...scenario.moments, toEditableMoment(id, fields)],
+    moments: [
+      ...scenario.moments,
+      toEditableMoment(id, fields, { createdForStream: false }),
+    ],
   };
 }
 
@@ -100,7 +109,7 @@ export function updateMoment(
   return {
     ...scenario,
     moments: scenario.moments.map((moment) =>
-      moment.id === id ? toEditableMoment(id, fields) : moment,
+      moment.id === id ? toEditableMoment(id, fields, moment) : moment,
     ),
   };
 }
@@ -143,10 +152,172 @@ function calculationProblem(
 function toEditableMoment(
   id: string,
   { name, color, year, calculation }: MomentFields,
+  { createdForStream }: Pick<EditableMoment, "createdForStream">,
 ): EditableMoment {
   return calculation
-    ? { id, name, color, year: null, calculation }
-    : { id, name, color, year, calculation: null };
+    ? { id, name, color, year: null, calculation, createdForStream }
+    : { id, name, color, year, calculation: null, createdForStream };
+}
+
+/**
+ * A Year typed into the Stream editor for an Endpoint. It isn't an Endpoint
+ * itself: saving the Stream turns it into a Simple Moment created for the
+ * Stream, and the Endpoint becomes an Anchor to that Moment.
+ */
+export interface TypedYear {
+  kind: "typedYear";
+  year: number;
+}
+
+/** What the Stream editor sets an Endpoint to: an Anchor, a Length or a typed Year. */
+export type EndpointChoice = Anchor | Length | TypedYear;
+
+/**
+ * A Stream as the owner sets it in the Stream editor. Its color is the color
+ * of any Moment a typed Year creates.
+ */
+export interface StreamEdit {
+  id: string;
+  name: string;
+  color: string;
+  start: EndpointChoice;
+  stop: EndpointChoice;
+}
+
+/**
+ * Adds a Stream. Each typed Year becomes a Simple Moment created for the
+ * Stream (see `momentForTypedYear`), with an id from `newMomentId`.
+ */
+export function addStream(
+  scenario: EditableScenario,
+  edit: StreamEdit,
+  newMomentId: () => string,
+): EditResult {
+  const { stream, moments } = withTypedYearsAsMoments(edit, newMomentId);
+  return {
+    moments: [...scenario.moments, ...moments],
+    streams: [...scenario.streams, stream],
+  };
+}
+
+/**
+ * Changes a Stream's name and Endpoints. Each typed Year becomes a Simple
+ * Moment created for the Stream. Moments created for a Stream that the
+ * change leaves unused are deleted (see
+ * `deleteUnusedMomentsCreatedForStreams`). Updating a Stream the Scenario
+ * doesn't have changes nothing.
+ */
+export function updateStream(
+  scenario: EditableScenario,
+  edit: StreamEdit,
+  newMomentId: () => string,
+): EditResult {
+  if (!scenario.streams.some((s) => s.id === edit.id)) return scenario;
+  const { stream, moments } = withTypedYearsAsMoments(edit, newMomentId);
+  return deleteUnusedMomentsCreatedForStreams({
+    moments: [...scenario.moments, ...moments],
+    streams: scenario.streams.map((s) => (s.id === edit.id ? stream : s)),
+  });
+}
+
+/**
+ * Deletes a Stream, and with it every Moment created for a Stream that it
+ * leaves unused (see `deleteUnusedMomentsCreatedForStreams`). Deleting a
+ * Stream the Scenario doesn't have changes nothing.
+ */
+export function deleteStream(
+  scenario: EditableScenario,
+  id: string,
+): EditResult {
+  if (!scenario.streams.some((s) => s.id === id)) return scenario;
+  return deleteUnusedMomentsCreatedForStreams({
+    ...scenario,
+    streams: scenario.streams.filter((s) => s.id !== id),
+  });
+}
+
+/**
+ * The Simple Moment a Year typed for one side of a Stream becomes: named
+ * after the Stream and the side ("Camper loan starts"), in the Stream's
+ * color, created for the Stream.
+ */
+export function momentForTypedYear(
+  { name, color }: Pick<StreamEdit, "name" | "color">,
+  side: "start" | "stop",
+  year: number,
+  id: string,
+): EditableMoment {
+  return {
+    id,
+    name: `${name} ${side === "start" ? "starts" : "stops"}`,
+    color,
+    year,
+    calculation: null,
+    createdForStream: true,
+  };
+}
+
+function withTypedYearsAsMoments(
+  edit: StreamEdit,
+  newMomentId: () => string,
+): { stream: EditableStream; moments: EditableMoment[] } {
+  const moments: EditableMoment[] = [];
+  const endpoint = (side: "start" | "stop"): Anchor | Length => {
+    const choice = edit[side];
+    if (choice.kind !== "typedYear") return choice;
+    const moment = momentForTypedYear(edit, side, choice.year, newMomentId());
+    moments.push(moment);
+    return { kind: "moment", momentId: moment.id };
+  };
+  const start = endpoint("start");
+  const stop = endpoint("stop");
+  return {
+    stream: { id: edit.id, name: edit.name, start, stop },
+    moments,
+  };
+}
+
+/**
+ * Tidies up after a Stream or Calculated Moment goes: deletes every Moment
+ * created for a Stream that nothing uses (see `usesOfMoment`), and repeats,
+ * because deleting a Calculated Moment can leave its own sources unused.
+ * Moments the user created on their own always stay (see
+ * `isDeletedWhenUnused`).
+ */
+export function deleteUnusedMomentsCreatedForStreams(
+  scenario: EditableScenario,
+): EditableScenario {
+  let current = scenario;
+  for (;;) {
+    const unused = current.moments.filter(
+      (moment) => isDeletedWhenUnused(moment) && !isInUse(current, moment.id),
+    );
+    if (unused.length === 0) return current;
+    const gone = new Set(unused.map((moment) => moment.id));
+    current = {
+      ...current,
+      moments: current.moments.filter((moment) => !gone.has(moment.id)),
+    };
+  }
+}
+
+/** Whether a Moment goes once nothing uses it: only one created for a Stream. */
+function isDeletedWhenUnused(moment: EditableMoment): boolean {
+  return moment.createdForStream;
+}
+
+function isInUse(scenario: EditableScenario, id: string): boolean {
+  const { streams, calculatedMoments } = usesOfMoment(scenario, id);
+  return streams.length > 0 || calculatedMoments.length > 0;
+}
+
+/** The Moments an edit deleted: those before it that are gone after it, in order. */
+export function deletedMoments(
+  before: EditableScenario,
+  after: EditableScenario,
+): EditableMoment[] {
+  const kept = new Set(after.moments.map((moment) => moment.id));
+  return before.moments.filter((moment) => !kept.has(moment.id));
 }
 
 /** What uses a Moment: the Streams anchored to it and the Calculated Moments it is a source of. */

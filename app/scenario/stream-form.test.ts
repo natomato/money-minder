@@ -72,3 +72,8 @@ test("Start and Stop each take a Year, a Moment or a Length", () => {
   expect(fields?.start).toEqual({ kind: "moment", momentId: "bob-retires" });
   expect(fields?.stop).toEqual({ kind: "length", years: 10 });
 });
+
+test("a typed Year is kept as a typed Year, for saving to turn into a Moment", () => {
+  const { fields } = parseStreamForm(form({ startYear: "2029" }));
+  expect(fields?.start).toEqual({ kind: "typedYear", year: 2029 });
+});

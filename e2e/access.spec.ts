@@ -61,11 +61,9 @@ test.describe("a private Scenario is only open to its owner", () => {
     await expect(page.getByRole("heading", { name: "Balance" })).toBeVisible();
 
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
-    await page
-      .getByRole("region", { name: "Stream editor" })
-      .getByLabel("Name")
-      .fill("Pension");
-    await page.getByRole("button", { name: "Save" }).click();
+    const editor = page.getByRole("region", { name: "Stream editor" });
+    await editor.getByLabel("Name").fill("Pension");
+    await editor.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("link", { name: "Pension" })).toBeVisible();
   });
 

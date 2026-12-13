@@ -11,6 +11,14 @@ import type {
 } from "@prisma/client";
 
 import { prisma } from "~/db.server";
+import type { ScenarioStream } from "~/models/stored-scenario";
+import {
+  SCENARIO_INCLUDE,
+  toCalculation,
+  toEditableMoment,
+  toEditableStream,
+  toScenarioInput,
+} from "~/models/stored-scenario";
 import type {
   EditableMoment,
   EditableScenario,
@@ -18,35 +26,18 @@ import type {
   EditResult,
   MomentCalculation,
   MomentFields as EditedMomentFields,
+  StreamEdit,
 } from "~/scenario/edits";
 import * as edits from "~/scenario/edits";
 import { Refusal } from "~/scenario/edits";
 import type { PersonDetails, ScenarioDetails } from "~/scenario/household-form";
-import type {
-  Anchor,
-  Length,
-  MomentInput,
-  ScenarioInput,
-  StreamInput,
-} from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
 import type { StreamFields } from "~/scenario/stream-form";
 import { streamProblems } from "~/scenario/stream-form";
 import type { PaletteColor } from "~/utils/palette";
 import { paletteColor } from "~/utils/palette";
 
-const SCENARIO_INCLUDE = {
-  people: { orderBy: { createdAt: "asc" } },
-  moments: { include: { sources: true } },
-  streams: true,
-} satisfies Prisma.ScenarioInclude;
-
-type ScenarioRecord = Prisma.ScenarioGetPayload<{
-  include: typeof SCENARIO_INCLUDE;
-}>;
-
-/** A Stream as the projection sees it, carrying its stored row for the UI. */
-export type ScenarioStream = StreamInput & { record: Stream };
+export type { ScenarioStream };
 
 export type { MomentCalculation };
 
@@ -206,9 +197,16 @@ const ROLLBACK = Symbol("not found: roll back");
  */
 export class StreamRuleError extends Error {}
 
+/** What saving a Stream edit did besides the edit itself. */
+export interface SavedStreamEdit {
+  /** The names of the Moments created for a Stream that the edit left unused, so deleted. */
+  deletedMoments: string[];
+}
+
 /**
- * Adds a Stream to a Scenario. Refused as not found when a Moment it's
- * anchored to belongs to another Scenario.
+ * Adds a Stream to a Scenario. Each typed Year becomes a Moment created for
+ * the Stream (see `addStream` in the edit module). Refused as not found when
+ * a Moment it's anchored to belongs to another Scenario.
  */
 export function addStream(
   viewer: Viewer,
@@ -216,18 +214,26 @@ export function addStream(
   fields: StreamFields,
 ) {
   assertValidStream(fields);
-  return changeScenario(viewer, scenarioId, async (tx) => {
-    if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
-    return tx.stream.create({
-      data: { ...streamColumns(fields), scenarioId },
-    });
-  });
+  const id = randomUUID();
+  return changeScenario(viewer, scenarioId, (tx) =>
+    editScenario(
+      tx,
+      scenarioId,
+      (scenario) =>
+        momentsAreIn(scenario, fields)
+          ? edits.addStream(scenario, streamEdit(id, fields), randomUUID)
+          : NOT_FOUND,
+      { id, ...streamDetails(fields) },
+    ),
+  );
 }
 
 /**
  * Replaces everything about a Stream: its name, color, direction, amount,
- * start and stop. Refused as not found when a Moment it's anchored to
- * belongs to another Scenario.
+ * start and stop. Each typed Year becomes a Moment created for the Stream,
+ * and Moments created for a Stream that it leaves unused are deleted (see
+ * `updateStream` in the edit module). Refused as not found when a Moment
+ * it's anchored to belongs to another Scenario.
  */
 export function updateStream(
   viewer: Viewer,
@@ -236,26 +242,33 @@ export function updateStream(
   fields: StreamFields,
 ) {
   assertValidStream(fields);
-  return changeScenario(viewer, scenarioId, async (tx) => {
-    if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
-    const { count } = await tx.stream.updateMany({
-      where: { id, scenarioId },
-      data: streamColumns(fields),
-    });
-    return count > 0 ? null : NOT_FOUND;
-  });
+  return changeScenario(viewer, scenarioId, (tx) =>
+    editScenario(
+      tx,
+      scenarioId,
+      (scenario) =>
+        hasStream(scenario, id) && momentsAreIn(scenario, fields)
+          ? edits.updateStream(scenario, streamEdit(id, fields), randomUUID)
+          : NOT_FOUND,
+      { id, ...streamDetails(fields) },
+    ),
+  );
 }
 
-/** Deletes a Stream. */
+/**
+ * Deletes a Stream, and every Moment created for a Stream that it leaves
+ * unused (see `deleteStream` in the edit module).
+ */
 export function deleteStream(
   viewer: Viewer,
   scenarioId: Scenario["id"],
   id: Stream["id"],
 ) {
-  return changeScenario(viewer, scenarioId, async (tx) => {
-    const { count } = await tx.stream.deleteMany({ where: { id, scenarioId } });
-    return count > 0 ? null : NOT_FOUND;
-  });
+  return changeScenario(viewer, scenarioId, (tx) =>
+    editScenario(tx, scenarioId, (scenario) =>
+      hasStream(scenario, id) ? edits.deleteStream(scenario, id) : NOT_FOUND,
+    ),
+  );
 }
 
 function assertValidStream(fields: StreamFields) {
@@ -263,37 +276,50 @@ function assertValidStream(fields: StreamFields) {
   if (problems.length > 0) throw new StreamRuleError(problems.join(". "));
 }
 
+function hasStream(scenario: EditableScenario, id: Stream["id"]) {
+  return scenario.streams.some((stream) => stream.id === id);
+}
+
 /** Whether every Moment the Stream is anchored to is in this Scenario. */
-async function momentsAreIn(
-  tx: Prisma.TransactionClient,
-  scenarioId: Scenario["id"],
+function momentsAreIn(
+  scenario: EditableScenario,
   { start, stop }: StreamFields,
 ) {
-  const momentIds = new Set(
-    [start, stop].flatMap((end) =>
-      end.kind === "moment" ? [end.momentId] : [],
-    ),
+  return [start, stop].every(
+    (end) => end.kind !== "moment" || hasMoment(scenario, end.momentId),
   );
-  if (momentIds.size === 0) return true;
-  const count = await tx.moment.count({
-    where: { id: { in: [...momentIds] }, scenarioId },
-  });
-  return count === momentIds.size;
 }
 
-/** A Stream's fields as stored: each end is a kind plus that kind's column. */
-function streamColumns({ start, stop, ...rest }: StreamFields) {
-  return { ...rest, ...endColumns({ start, stop }) };
+function streamEdit(
+  id: Stream["id"],
+  { name, color, start, stop }: StreamFields,
+): StreamEdit {
+  return { id, name, color, start, stop };
 }
 
-function endColumns({ start, stop }: Pick<StreamFields, "start" | "stop">) {
+/** A Stream's columns that the edit module leaves to the store. */
+interface StreamDetails {
+  id: Stream["id"];
+  color: string;
+  direction: string;
+  amountPerYear: number;
+}
+
+function streamDetails({
+  color,
+  direction,
+  amountPerYear,
+}: StreamFields): Omit<StreamDetails, "id"> {
+  return { color, direction, amountPerYear };
+}
+
+/** A Stream's Endpoints as stored: each is a kind plus that kind's column. */
+function endColumns({ start, stop }: Pick<EditableStream, "start" | "stop">) {
   return {
     startKind: start.kind,
-    startYear: start.kind === "year" ? start.year : null,
     startMomentId: start.kind === "moment" ? start.momentId : null,
     startLength: start.kind === "length" ? start.years : null,
     stopKind: stop.kind,
-    stopYear: stop.kind === "year" ? stop.year : null,
     stopMomentId: stop.kind === "moment" ? stop.momentId : null,
     stopLength: stop.kind === "length" ? stop.years : null,
   };
@@ -347,7 +373,7 @@ export function addMoment(
     const saved = await editScenario(tx, scenarioId, (scenario) =>
       edits.addMoment(scenario, { ...fields, id }),
     );
-    if (saved !== null) return saved;
+    if (saved instanceof Refusal || saved === NOT_FOUND) return saved;
     return tx.moment.findUniqueOrThrow({ where: { id } });
   });
 }
@@ -396,15 +422,17 @@ function hasMoment(scenario: EditableScenario, id: Moment["id"]) {
 
 /**
  * Loads a Scenario's Moments and Streams, applies one edit from the edit
- * module, and saves the Scenario it returns. Returns the edit's Refusal, or
- * NOT_FOUND when the edit targets something this Scenario doesn't have,
- * without saving anything; null once saved.
+ * module, and saves the Scenario it returns, writing `details` to the Stream
+ * they name. Returns the edit's Refusal, or NOT_FOUND when the edit targets
+ * something this Scenario doesn't have, without saving anything; once
+ * saved, the names of the Moments the edit deleted.
  */
 async function editScenario(
   tx: Prisma.TransactionClient,
   scenarioId: Scenario["id"],
   edit: (scenario: EditableScenario) => EditResult | NotFound,
-): Promise<Refusal | NotFound | null> {
+  details?: StreamDetails,
+): Promise<Refusal | NotFound | SavedStreamEdit> {
   const record = await tx.scenario.findUniqueOrThrow({
     where: { id: scenarioId },
     select: {
@@ -418,20 +446,24 @@ async function editScenario(
   };
   const after = edit(before);
   if (after instanceof Refusal || "found" in after) return after;
-  await saveEdit(tx, scenarioId, before, after);
-  return null;
+  await saveEdit(tx, scenarioId, before, after, details);
+  return {
+    deletedMoments: edits.deletedMoments(before, after).map((m) => m.name),
+  };
 }
 
 /**
  * Writes what an edit changed, from the Scenario before it to the Scenario
- * after: new and changed Moments and their sources, changed Stream ends, and
- * then deleted Moments, once nothing refers to them.
+ * after: new and changed Moments and their sources, new, changed and deleted
+ * Streams (with `details` for the Stream they name), and then deleted
+ * Moments, once nothing refers to them.
  */
 async function saveEdit(
   tx: Prisma.TransactionClient,
   scenarioId: Scenario["id"],
   before: EditableScenario,
   after: EditableScenario,
+  details?: StreamDetails,
 ) {
   const momentBefore = new Map(before.moments.map((m) => [m.id, m]));
   for (const moment of after.moments) {
@@ -466,16 +498,33 @@ async function saveEdit(
   const streamBefore = new Map(before.streams.map((s) => [s.id, s]));
   for (const stream of after.streams) {
     const old = streamBefore.get(stream.id);
-    if (!old) continue;
-    if (
-      isDeepStrictEqual(old.start, stream.start) &&
-      isDeepStrictEqual(old.stop, stream.stop)
-    ) {
-      continue;
+    const own = details?.id === stream.id ? details : undefined;
+    const columns = {
+      name: stream.name,
+      ...(own && {
+        color: own.color,
+        direction: own.direction,
+        amountPerYear: own.amountPerYear,
+      }),
+      ...endColumns(stream),
+    };
+    if (!old) {
+      if (!own) throw new Error(`No details to create Stream ${stream.name}`);
+      await tx.stream.create({
+        data: { ...columns, ...own, id: stream.id, scenarioId },
+      });
+    } else if (own || !isDeepStrictEqual(old, stream)) {
+      await tx.stream.updateMany({
+        where: { id: stream.id, scenarioId },
+        data: columns,
+      });
     }
-    await tx.stream.updateMany({
-      where: { id: stream.id, scenarioId },
-      data: endColumns(stream),
+  }
+  const keptStreams = new Set(after.streams.map((s) => s.id));
+  const deletedStreams = before.streams.filter((s) => !keptStreams.has(s.id));
+  if (deletedStreams.length > 0) {
+    await tx.stream.deleteMany({
+      where: { id: { in: deletedStreams.map((s) => s.id) }, scenarioId },
     });
   }
 
@@ -489,10 +538,16 @@ async function saveEdit(
 }
 
 /** A Moment's own columns: a fixed Year, or a rule (its sources are rows of their own). */
-function momentColumns({ name, color, year, calculation }: EditableMoment) {
+function momentColumns({
+  name,
+  color,
+  year,
+  calculation,
+  createdForStream,
+}: EditableMoment) {
   return calculation
-    ? { name, color, year: null, rule: calculation.rule }
-    : { name, color, year, rule: null };
+    ? { name, color, year: null, rule: calculation.rule, createdForStream }
+    : { name, color, year, rule: null, createdForStream };
 }
 
 /** Creates a Scenario with its Household, owned by the user creating it. */
@@ -665,93 +720,6 @@ function accessTo(
 
 function found<T>(value: T, canEdit: boolean): Found<T> {
   return { found: true, value, canEdit };
-}
-
-function toScenarioInput(
-  record: ScenarioRecord,
-): ScenarioInput<ScenarioStream> {
-  return {
-    firstYear: record.firstYear,
-    lastYear: record.lastYear,
-    startingBalance: record.startingBalance,
-    people: record.people.map(({ id, birthYear }) => ({ id, birthYear })),
-    moments: record.moments.map(toMomentInput),
-    streams: record.streams.map((stream) => {
-      const { id, start, stop } = toEditableStream(stream);
-      return {
-        id,
-        direction: stream.direction === "income" ? "income" : "expense",
-        amountPerYear: stream.amountPerYear,
-        start,
-        stop,
-        record: stream,
-      };
-    }),
-  };
-}
-
-type MomentRecord = Moment & { sources: { sourceMomentId: Moment["id"] }[] };
-
-function toCalculation(moment: MomentRecord): MomentCalculation | null {
-  if (moment.rule !== "earliest" && moment.rule !== "latest") return null;
-  return {
-    rule: moment.rule,
-    sourceIds: moment.sources.map((source) => source.sourceMomentId),
-  };
-}
-
-function toEditableMoment(moment: MomentRecord): EditableMoment {
-  return {
-    id: moment.id,
-    name: moment.name,
-    color: moment.color,
-    year: moment.year,
-    calculation: toCalculation(moment),
-  };
-}
-
-function toMomentInput(moment: MomentRecord): MomentInput {
-  return edits.toMomentInput(toEditableMoment(moment));
-}
-
-function toEditableStream(stream: Stream): EditableStream {
-  return {
-    id: stream.id,
-    name: stream.name,
-    start: toStartOrStop(
-      stream.startKind,
-      stream.startYear,
-      stream.startMomentId,
-      stream.startLength,
-    ),
-    stop: toStartOrStop(
-      stream.stopKind,
-      stream.stopYear,
-      stream.stopMomentId,
-      stream.stopLength,
-    ),
-  };
-}
-
-// A start or stop that can't be resolved: the projection reports a missing
-// Moment as an Empty Stream, which is what a stored start or stop with a
-// missing value should be.
-const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
-
-function toStartOrStop(
-  kind: string,
-  year: number | null,
-  momentId: Moment["id"] | null,
-  length: number | null,
-): Anchor | Length {
-  if (kind === "year" && year !== null) return { kind: "year", year };
-  if (kind === "moment" && momentId !== null) {
-    return { kind: "moment", momentId };
-  }
-  if (kind === "length" && length !== null) {
-    return { kind: "length", years: length };
-  }
-  return UNRESOLVABLE;
 }
 
 /**

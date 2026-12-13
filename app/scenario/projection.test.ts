@@ -1,8 +1,17 @@
-import type { ScenarioInput, StreamInput } from "./projection";
+import type { Anchor, ScenarioInput, StreamInput } from "./projection";
 import { projectScenario } from "./projection";
 
+/** An Anchor to a Simple Moment in this Year; `scenario` adds the Moment. */
+function at(year: number): Anchor {
+  return { kind: "moment", momentId: `moment-${year}` };
+}
+
+/**
+ * A Scenario with the timeline 2030 to 2034, plus a Simple Moment for each
+ * Year its Streams are anchored to with `at`.
+ */
 function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
-  return {
+  const base: ScenarioInput = {
     firstYear: 2030,
     lastYear: 2034,
     startingBalance: 0,
@@ -11,6 +20,18 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     streams: [],
     ...overrides,
   };
+  const yearMoments = base.streams.flatMap(({ start, stop }) =>
+    [start, stop].flatMap((end) => {
+      if (end.kind !== "moment") return [];
+      const match = /^moment-(\d+)$/.exec(end.momentId);
+      return match ? [{ id: end.momentId, year: Number(match[1]) }] : [];
+    }),
+  );
+  const ids = new Set(base.moments.map((moment) => moment.id));
+  const added = yearMoments.filter(
+    (moment) => !ids.has(moment.id) && ids.add(moment.id),
+  );
+  return { ...base, moments: [...base.moments, ...added] };
 }
 
 function income(overrides: Partial<StreamInput> = {}): StreamInput {
@@ -18,19 +39,19 @@ function income(overrides: Partial<StreamInput> = {}): StreamInput {
     id: "salary",
     direction: "income",
     amountPerYear: 100,
-    start: { kind: "year", year: 2030 },
-    stop: { kind: "year", year: 2034 },
+    start: at(2030),
+    stop: at(2034),
     ...overrides,
   };
 }
 
-test("a Stream anchored to Years contributes its amount in every Year it covers", () => {
+test("a Stream contributes its amount in every Year it covers", () => {
   const projection = projectScenario(
     scenario({
       streams: [
         income({
-          start: { kind: "year", year: 2031 },
-          stop: { kind: "year", year: 2033 },
+          start: at(2031),
+          stop: at(2033),
         }),
       ],
     }),
@@ -77,7 +98,7 @@ test("a Length of 1 covers exactly one Year", () => {
     scenario({
       streams: [
         income({
-          start: { kind: "year", year: 2032 },
+          start: at(2032),
           stop: { kind: "length", years: 1 },
         }),
       ],
@@ -117,7 +138,7 @@ test("a Stream whose stop is before its start is an Empty Stream: it adds nothin
       moments: [{ id: "dies", year: 2031 }],
       streams: [
         income({
-          start: { kind: "year", year: 2033 },
+          start: at(2033),
           stop: { kind: "moment", momentId: "dies" },
         }),
       ],
@@ -163,7 +184,7 @@ test("each Year has total Income, total Expense, net change and Balance carried 
           id: "rent",
           direction: "expense",
           amountPerYear: 500,
-          start: { kind: "year", year: 2032 },
+          start: at(2032),
           stop: { kind: "length", years: 2 },
         }),
       ],
@@ -203,13 +224,13 @@ test("a Stream running past either end of the timeline counts only within it", (
       streams: [
         income({
           id: "early",
-          start: { kind: "year", year: 2025 },
-          stop: { kind: "year", year: 2031 },
+          start: at(2025),
+          stop: at(2031),
         }),
         income({
           id: "late",
-          start: { kind: "year", year: 2033 },
-          stop: { kind: "year", year: 2040 },
+          start: at(2033),
+          stop: at(2040),
         }),
       ],
     }),
@@ -236,7 +257,7 @@ test("a Stream entirely outside the timeline contributes nothing and has no span
     scenario({
       streams: [
         income({
-          start: { kind: "year", year: 2040 },
+          start: at(2040),
           stop: { kind: "length", years: 3 },
         }),
       ],
@@ -280,7 +301,7 @@ test("a Stream with a Length below 1 is an Empty Stream", () => {
     scenario({
       streams: [
         income({
-          start: { kind: "year", year: 2031 },
+          start: at(2031),
           stop: { kind: "length", years: 0 },
         }),
       ],
@@ -297,12 +318,12 @@ test.each([
   {
     combination: "Moment to Year",
     start: { kind: "moment", momentId: "retire" },
-    stop: { kind: "year", year: 2033 },
+    stop: at(2033),
     covered: [0, 100, 100, 100, 0],
   },
   {
     combination: "Year to Moment",
-    start: { kind: "year", year: 2030 },
+    start: at(2030),
     stop: { kind: "moment", momentId: "retire" },
     covered: [100, 100, 0, 0, 0],
   },
@@ -315,7 +336,7 @@ test.each([
   {
     combination: "Length to Year",
     start: { kind: "length", years: 2 },
-    stop: { kind: "year", year: 2034 },
+    stop: at(2034),
     covered: [0, 0, 0, 100, 100],
   },
 ] as const)(
@@ -394,7 +415,10 @@ describe("Calculated Moments", () => {
           { id: "nested", rule: "latest", sourceIds: ["first-dies"] },
         ],
         streams: [
-          income({ start: { kind: "moment", momentId: "first-dies" } }),
+          income({
+            start: { kind: "moment", momentId: "first-dies" },
+            stop: { kind: "length", years: 5 },
+          }),
         ],
       }),
     );
@@ -427,13 +451,13 @@ describe("Empty Streams", () => {
           income({
             id: "alice-social-security",
             amountPerYear: 100,
-            start: { kind: "year", year: 2030 },
+            start: at(2030),
             stop: { kind: "moment", momentId: "first-dies" },
           }),
           income({
             id: "bob-social-security",
             amountPerYear: 200,
-            start: { kind: "year", year: 2030 },
+            start: at(2030),
             stop: { kind: "moment", momentId: "bob-dies" },
           }),
           income({
@@ -481,7 +505,7 @@ describe("Empty Streams", () => {
             id: "together",
             direction: "expense",
             amountPerYear: 100,
-            start: { kind: "year", year: 2030 },
+            start: at(2030),
             stop: { kind: "moment", momentId: "first-dies" },
           }),
           income({

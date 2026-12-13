@@ -1,0 +1,110 @@
+// A Scenario as stored, turned into what the projection and the edit module
+// take. Pure: no database access, so it works on rows from any Prisma client.
+// Vocabulary follows GLOSSARY.md.
+import type { Moment, Prisma, Stream } from "@prisma/client";
+
+import type {
+  EditableMoment,
+  EditableStream,
+  MomentCalculation,
+} from "~/scenario/edits";
+import * as edits from "~/scenario/edits";
+import type {
+  Anchor,
+  Length,
+  ScenarioInput,
+  StreamInput,
+} from "~/scenario/projection";
+
+/** What to load with a Scenario to project it. */
+export const SCENARIO_INCLUDE = {
+  people: { orderBy: { createdAt: "asc" } },
+  moments: { include: { sources: true } },
+  streams: true,
+} satisfies Prisma.ScenarioInclude;
+
+export type ScenarioRecord = Prisma.ScenarioGetPayload<{
+  include: typeof SCENARIO_INCLUDE;
+}>;
+
+/** A Stream as the projection sees it, carrying its stored row for the UI. */
+export type ScenarioStream = StreamInput & { record: Stream };
+
+/** A stored Scenario as the projection takes it. */
+export function toScenarioInput(
+  record: ScenarioRecord,
+): ScenarioInput<ScenarioStream> {
+  return {
+    firstYear: record.firstYear,
+    lastYear: record.lastYear,
+    startingBalance: record.startingBalance,
+    people: record.people.map(({ id, birthYear }) => ({ id, birthYear })),
+    moments: record.moments.map((moment) =>
+      edits.toMomentInput(toEditableMoment(moment)),
+    ),
+    streams: record.streams.map((stream) => {
+      const { id, start, stop } = toEditableStream(stream);
+      return {
+        id,
+        direction: stream.direction === "income" ? "income" : "expense",
+        amountPerYear: stream.amountPerYear,
+        start,
+        stop,
+        record: stream,
+      };
+    }),
+  };
+}
+
+type MomentRecord = Moment & { sources: { sourceMomentId: Moment["id"] }[] };
+
+export function toCalculation(moment: MomentRecord): MomentCalculation | null {
+  if (moment.rule !== "earliest" && moment.rule !== "latest") return null;
+  return {
+    rule: moment.rule,
+    sourceIds: moment.sources.map((source) => source.sourceMomentId),
+  };
+}
+
+export function toEditableMoment(moment: MomentRecord): EditableMoment {
+  return {
+    id: moment.id,
+    name: moment.name,
+    color: moment.color,
+    year: moment.year,
+    calculation: toCalculation(moment),
+    createdForStream: moment.createdForStream,
+  };
+}
+
+export function toEditableStream(stream: Stream): EditableStream {
+  return {
+    id: stream.id,
+    name: stream.name,
+    start: toEndpoint(
+      stream.startKind,
+      stream.startMomentId,
+      stream.startLength,
+    ),
+    stop: toEndpoint(stream.stopKind, stream.stopMomentId, stream.stopLength),
+  };
+}
+
+// An Endpoint that can't be resolved: the projection reports a missing
+// Moment as an Empty Stream, which is what a stored Endpoint with a missing
+// value should be.
+const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
+
+function toEndpoint(
+  kind: string,
+  momentId: Moment["id"] | null,
+  length: number | null,
+): Anchor | Length {
+  if (kind === "moment" && momentId !== null) {
+    return { kind: "moment", momentId };
+  }
+  if (kind === "length" && length !== null) {
+    return { kind: "length", years: length };
+  }
+  return UNRESOLVABLE;
+}
