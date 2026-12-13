@@ -17,8 +17,8 @@ test.describe("deployed smoke tests", () => {
     expect(res.status()).toBe(200);
   });
 
-  test("seeded user can log in and see the demo chart", async ({ page }) => {
-    await page.goto("/login?redirectTo=/charts");
+  test("seeded user can log in and see the demo Scenario", async ({ page }) => {
+    await page.goto("/login?redirectTo=/scenarios");
 
     // This form submission is the regression test for action posts behind
     // the proxy: it goes through POST /login.data with an https Origin.
@@ -26,7 +26,7 @@ test.describe("deployed smoke tests", () => {
     await page.getByLabel(/password/i).fill("aliceiscool");
     await page.getByRole("button", { name: /log in/i }).click();
 
-    await page.waitForURL("**/charts");
+    await page.waitForURL("**/scenarios");
     await expect(page.getByText("Living without the Pension")).toBeVisible();
   });
 });

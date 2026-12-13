@@ -16,7 +16,8 @@
     "pretest:e2e:run": "npm run build",
     "test:e2e:run": "playwright test",
     "typecheck": "react-router typegen && tsc",
-    "validate": "npm-run-all --parallel \"test -- --run\" lint typecheck test:e2e:run"
+    "validate": "npm-run-all --parallel \"test -- --run\" lint format:check typecheck test:e2e:run",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

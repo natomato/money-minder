@@ -1,0 +1,233 @@
+// Scenario projection: turns a Scenario's definitions (timeline, Household,
+// Moments, Streams) into what happens in each Year. Pure: no database, no UI.
+// Vocabulary follows GLOSSARY.md.
+
+/** What fixes the Year a Stream starts or stops: a Year, or a Moment. */
+export type Anchor =
+  { kind: "year"; year: number } | { kind: "moment"; momentId: string };
+
+/** How many Years a Stream lasts, counting its first Year; replaces the start or the stop Anchor. */
+export interface Length {
+  kind: "length";
+  years: number;
+}
+
+export interface StreamInput {
+  id: string;
+  direction: "income" | "expense";
+  amountPerYear: number;
+  start: Anchor | Length;
+  stop: Anchor | Length;
+}
+
+export interface YearSpan {
+  firstYear: number;
+  lastYear: number;
+}
+
+/** A Moment with a Year of its own. */
+export interface FixedMoment {
+  id: string;
+  year: number;
+}
+
+/** Which of its sources' Years a Calculated Moment takes. */
+export type CalculatedMomentRule = "earliest" | "latest";
+
+/**
+ * A Moment whose Year is the earliest or the latest Year of its sources.
+ * Sources are Moments with a fixed Year, so Calculated Moments never nest.
+ */
+export interface CalculatedMoment {
+  id: string;
+  rule: CalculatedMomentRule;
+  sourceIds: string[];
+}
+
+export type MomentInput = FixedMoment | CalculatedMoment;
+
+export function isCalculatedMoment(
+  moment: MomentInput,
+): moment is CalculatedMoment {
+  return "rule" in moment;
+}
+
+export interface PersonInput {
+  id: string;
+  birthYear: number;
+}
+
+export interface ScenarioInput<S extends StreamInput = StreamInput> {
+  firstYear: number;
+  lastYear: number;
+  startingBalance: number;
+  people: PersonInput[];
+  moments: MomentInput[];
+  streams: S[];
+}
+
+export interface StreamProjection<S extends StreamInput = StreamInput> {
+  stream: S;
+  /** The resolved first and last Year; null when they can't be resolved. */
+  firstYear: number | null;
+  lastYear: number | null;
+  isInvalid: boolean;
+  /**
+   * The part of the Stream that falls within the timeline; null for an
+   * Invalid Stream or one entirely outside the timeline.
+   */
+  spanInTimeline: YearSpan | null;
+  /** One amount per Year of the timeline, aligned with `years`. */
+  yearlyAmounts: number[];
+}
+
+export interface YearProjection {
+  year: number;
+  income: number;
+  expense: number;
+  /** Income minus Expense for this Year. */
+  netChange: number;
+  /** Starting Balance plus every net change up to and including this Year. */
+  balance: number;
+}
+
+export interface MomentProjection {
+  id: string;
+  /** The Moment's Year; null for a Calculated Moment with no fixed source. */
+  year: number | null;
+}
+
+export interface ScenarioProjection<S extends StreamInput = StreamInput> {
+  years: number[];
+  /** Every Moment with its resolved Year, in the order given. */
+  moments: MomentProjection[];
+  streams: StreamProjection<S>[];
+  yearly: YearProjection[];
+  /** Each Person's age in every Year, aligned with `years`. */
+  ages: { personId: string; ages: number[] }[];
+}
+
+export function projectScenario<S extends StreamInput>(
+  scenario: ScenarioInput<S>,
+): ScenarioProjection<S> {
+  const years = range(scenario.firstYear, scenario.lastYear);
+  const moments = resolveMoments(scenario.moments);
+  const momentYears = new Map<string, number>();
+  for (const { id, year } of moments) {
+    if (year !== null) momentYears.set(id, year);
+  }
+  const streams = scenario.streams.map((stream) => {
+    const resolved = resolveYears(stream, momentYears);
+    const firstYear = resolved?.firstYear ?? null;
+    const lastYear = resolved?.lastYear ?? null;
+    const isInvalid =
+      firstYear === null || lastYear === null || lastYear < firstYear;
+    const spanInTimeline = isInvalid
+      ? null
+      : clipToTimeline({ firstYear, lastYear }, scenario);
+    return {
+      stream,
+      firstYear,
+      lastYear,
+      isInvalid,
+      spanInTimeline,
+      yearlyAmounts: years.map((year) =>
+        spanInTimeline &&
+        year >= spanInTimeline.firstYear &&
+        year <= spanInTimeline.lastYear
+          ? stream.amountPerYear
+          : 0,
+      ),
+    };
+  });
+
+  let balance = scenario.startingBalance;
+  const yearly = years.map((year, i) => {
+    let income = 0;
+    let expense = 0;
+    for (const { stream, yearlyAmounts } of streams) {
+      if (stream.direction === "income") income += yearlyAmounts[i];
+      else expense += yearlyAmounts[i];
+    }
+    const netChange = income - expense;
+    balance += netChange;
+    return { year, income, expense, netChange, balance };
+  });
+
+  const ages = scenario.people.map((person) => ({
+    personId: person.id,
+    ages: years.map((year) => year - person.birthYear),
+  }));
+
+  return { years, moments, streams, yearly, ages };
+}
+
+/**
+ * Moments resolve before Streams: a fixed Moment's Year is its own; a
+ * Calculated Moment's is the earliest or latest Year of its sources. A
+ * source that is missing or is itself calculated is ignored, so the result
+ * never depends on the order of Moments and can't loop.
+ */
+export function resolveMoments(moments: MomentInput[]): MomentProjection[] {
+  const fixedYears = new Map<string, number>();
+  for (const moment of moments) {
+    if (!isCalculatedMoment(moment)) fixedYears.set(moment.id, moment.year);
+  }
+  return moments.map((moment) => {
+    if (!isCalculatedMoment(moment)) {
+      return { id: moment.id, year: moment.year };
+    }
+    const sourceYears = moment.sourceIds.flatMap((id) => {
+      const year = fixedYears.get(id);
+      return year === undefined ? [] : [year];
+    });
+    if (sourceYears.length === 0) return { id: moment.id, year: null };
+    const year =
+      moment.rule === "earliest"
+        ? Math.min(...sourceYears)
+        : Math.max(...sourceYears);
+    return { id: moment.id, year };
+  });
+}
+
+function clipToTimeline(
+  span: YearSpan,
+  timeline: { firstYear: number; lastYear: number },
+): YearSpan | null {
+  const firstYear = Math.max(span.firstYear, timeline.firstYear);
+  const lastYear = Math.min(span.lastYear, timeline.lastYear);
+  return firstYear <= lastYear ? { firstYear, lastYear } : null;
+}
+
+/** The Years a Stream's start and stop resolve to, or null if either can't be. */
+function resolveYears(
+  { start, stop }: StreamInput,
+  momentYears: Map<string, number>,
+): YearSpan | null {
+  const anchorYear = (startOrStop: Anchor | Length): number | undefined => {
+    if (startOrStop.kind === "year") return startOrStop.year;
+    if (startOrStop.kind === "moment") {
+      return momentYears.get(startOrStop.momentId);
+    }
+    return undefined;
+  };
+  if (start.kind === "length") {
+    const lastYear = anchorYear(stop);
+    if (lastYear === undefined) return null;
+    return { firstYear: lastYear - (start.years - 1), lastYear };
+  }
+  const firstYear = anchorYear(start);
+  if (firstYear === undefined) return null;
+  if (stop.kind === "length") {
+    return { firstYear, lastYear: firstYear + (stop.years - 1) };
+  }
+  const lastYear = anchorYear(stop);
+  if (lastYear === undefined) return null;
+  return { firstYear, lastYear };
+}
+
+function range(first: number, last: number): number[] {
+  const years: number[] = [];
+  for (let year = first; year <= last; year++) years.push(year);
+  return years;
+}
