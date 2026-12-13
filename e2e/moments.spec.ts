@@ -1,0 +1,138 @@
+import { faker } from "@faker-js/faker";
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { shorten } from "~/utils";
+
+import {
+  createScenarioWithMoment,
+  deleteUserByEmail,
+  loginAsNewUser,
+} from "./helpers";
+
+function testEmail() {
+  return `${faker.internet.username()}-${Date.now()}@example.com`;
+}
+
+// The Chart's timeline starts in 2024, so 2024 is grid column 1.
+const FIRST_YEAR = 2024;
+
+/** The first Year the Chart draws a Stream's bar from. */
+async function firstYearOnChart(page: Page, streamId: string) {
+  const bar = page.locator(`[id="${shorten(streamId)}"]`);
+  const column = await bar.evaluate((el) => el.style.gridColumnStart);
+  return Number(column) + FIRST_YEAR - 1;
+}
+
+function momentRow(page: Page, name: string) {
+  return page
+    .getByRole("region", { name: "Moments" })
+    .getByRole("listitem", { name, exact: true });
+}
+
+test.describe("Moments panel", () => {
+  let email: string;
+  let scenarioId: string;
+  let streamId: string;
+  let momentId: string;
+
+  test.beforeEach(async ({ context }) => {
+    email = testEmail();
+    await loginAsNewUser(context, email);
+    const seeded = await createScenarioWithMoment(email);
+    scenarioId = seeded.scenario.id;
+    streamId = seeded.stream.id;
+    momentId = seeded.moment.id;
+  });
+
+  test.afterEach(async () => {
+    await deleteUserByEmail(email);
+  });
+
+  test("lists each Moment with its name and Year", async ({ page }) => {
+    await page.goto(`/scenarios/${scenarioId}`);
+    const row = momentRow(page, "Bob retires");
+    await expect(row.getByLabel("Name")).toHaveValue("Bob retires");
+    await expect(row.getByLabel("Year")).toHaveValue("2027");
+  });
+
+  test("moving a Moment's Year moves the Stream anchored to it", async ({
+    page,
+  }) => {
+    await page.goto(`/scenarios/${scenarioId}`);
+    expect(await firstYearOnChart(page, streamId)).toBe(2027);
+
+    const row = momentRow(page, "Bob retires");
+    await row.getByLabel("Year").fill("2025");
+    await row.getByLabel("Year").press("Enter");
+
+    await expect.poll(() => firstYearOnChart(page, streamId)).toBe(2025);
+    await page.reload();
+    expect(await firstYearOnChart(page, streamId)).toBe(2025);
+  });
+
+  test("deleting a Moment leaves the Stream anchored to it in place", async ({
+    page,
+  }) => {
+    await page.goto(`/scenarios/${scenarioId}`);
+    await momentRow(page, "Bob retires")
+      .getByRole("button", { name: "Delete" })
+      .click();
+
+    const moments = page.getByRole("region", { name: "Moments" });
+    await expect(moments.getByText("No Moments yet")).toBeVisible();
+    await page.reload();
+    await expect(moments.getByText("No Moments yet")).toBeVisible();
+    expect(await firstYearOnChart(page, streamId)).toBe(2027);
+  });
+
+  test("the owner can add, rename and recolor a Moment", async ({ page }) => {
+    await page.goto(`/scenarios/${scenarioId}`);
+    const moments = page.getByRole("region", { name: "Moments" });
+    const add = moments.getByRole("form", { name: "Add a Moment" });
+    await add.getByLabel("Name").fill("Alice retires");
+    await add.getByLabel("Year").fill("2029");
+    await add.getByLabel("Color").selectOption("RED");
+    await add.getByRole("button", { name: "Add Moment" }).click();
+
+    const row = momentRow(page, "Alice retires");
+    await expect(row.getByLabel("Year")).toHaveValue("2029");
+    await expect(row.getByLabel("Color")).toHaveValue("RED");
+
+    await row.getByLabel("Name").fill("Alice stops work");
+    await row.getByLabel("Color").selectOption("GREEN");
+    await row.getByRole("button", { name: "Save" }).click();
+
+    await page.reload();
+    const renamed = momentRow(page, "Alice stops work");
+    await expect(renamed.getByLabel("Name")).toHaveValue("Alice stops work");
+    await expect(renamed.getByLabel("Color")).toHaveValue("GREEN");
+  });
+
+  test("a Moment change from anyone but the owner is refused as not found", async ({
+    browser,
+    page,
+    baseURL,
+  }) => {
+    const otherEmail = testEmail();
+    const other = await browser.newContext();
+    await loginAsNewUser(other, otherEmail);
+    const otherPage = await other.newPage();
+    try {
+      const response = await otherPage.request.post(
+        `/scenarios/${scenarioId}/moments`,
+        {
+          form: { intent: "delete", momentId },
+          headers: { Origin: baseURL ?? "" },
+        },
+      );
+      expect(response.status()).toBe(404);
+    } finally {
+      await other.close();
+      await deleteUserByEmail(otherEmail);
+    }
+
+    await page.goto(`/scenarios/${scenarioId}`);
+    await expect(momentRow(page, "Bob retires")).toBeVisible();
+  });
+});
