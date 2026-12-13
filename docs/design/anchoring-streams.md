@@ -154,18 +154,11 @@ How it plays out, from what the user says to what the model does:
 
 ## Open questions and follow-ups
 
-No model questions are open. These are known gaps, not yet decisions:
+No model questions are open. Known gaps and follow-ups are GitHub issues:
 
-- **Recurring Streams** (use case [19](#19-a-cost-that-recurs)): a Stream that repeats on an interval. Likely a property of the Stream, not a new kind of Moment.
-- **Comparing Branches** (use case [21](#21-comparing-two-branches)): matching Moments and Streams across Scenarios by what they were copied from, and fixes that don't reach copies.
-- **Moments outside the timeline** (use case [9](#9-conditional-streams)): they need to be visible and editable on the Chart.
-
-Editor and Chart follow-ups:
-
-- **"Make this start a Moment"** turns a Length into an Offset Moment, doing the off-by-one for the user (use case [7](#7-current-lifestyle-until-the-nursing-home)).
-- **Flip a relationship** between two Moments, refused if an Offset Moment depends on the one that would become an Offset (use case [13](#13-changing-which-year-is-the-known-fact)).
-- **Hide a payout for whoever dies last** (use case [4](#4-life-insurance-payout)). One option: start it after the death, so it falls past the timeline's end.
-- **End-cap drawing** (e.g. how an at, after, through or until Endpoint looks) and **"formula" styling** for Calculated Moments (e.g. ƒx and the rule shown next to the Year).
+- Known gaps: [#19 Recurring Streams](https://github.com/natomato/money-minder/issues/19), [#20 Compare two Branches](https://github.com/natomato/money-minder/issues/20), [#21 Moments outside the timeline](https://github.com/natomato/money-minder/issues/21).
+- Editor: [#22 "Make this start a Moment"](https://github.com/natomato/money-minder/issues/22), [#23 Flip which Moment is the known fact](https://github.com/natomato/money-minder/issues/23), [#24 Give a handover Year to the other Stream](https://github.com/natomato/money-minder/issues/24).
+- Chart: [#25 Hide a payout for whoever dies last](https://github.com/natomato/money-minder/issues/25), [#26 End caps](https://github.com/natomato/money-minder/issues/26), [#27 Calculated Moments as formulas](https://github.com/natomato/money-minder/issues/27).
 
 ## Use case library
 

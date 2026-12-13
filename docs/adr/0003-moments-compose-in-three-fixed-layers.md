@@ -11,7 +11,7 @@ A Moment is a Simple Moment (the user sets its Year), a Compared Moment (the ear
 - "The survivor keeps the larger benefit." "First Person dies" is a Compared Moment, the earliest of "Alice dies" and "Bob dies" ([use case 2](../design/anchoring-streams.md#2-survivor-benefit)).
 - "Whichever of us dies last will spend their last 3 Years in a nursing home." "Move to nursing home" is 2 Years before "Last Person dies": an Offset Moment of a Compared Moment, the reason for the third layer ([use case 7b](../design/anchoring-streams.md#7b-the-nursing-home-for-whoever-dies-last)).
 - "Mortgage paid off is 3 Years before Retire", then "Retire is the latest of Bob turns 65 and Mortgage paid off." Refused: a Compared Moment can't take an Offset Moment ([use case 12](../design/anchoring-streams.md#12-two-moments-defined-from-each-other)).
-- "We replace the car every 8 Years." Not supported by chaining "8 Years after" Moments; still open ([use case 19](../design/anchoring-streams.md#19-a-cost-that-recurs)).
+- "We replace the car every 8 Years." Not supported by chaining "8 Years after" Moments; still open ([#19](https://github.com/natomato/money-minder/issues/19)).
 
 ## Considered options
 
