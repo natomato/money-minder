@@ -3,7 +3,9 @@
 // moving a Moment's Year moves every Stream anchored to it on the Chart.
 // A Calculated Moment is drawn as an open circle and shows its Year
 // read-only with its kind as text ("earliest of Alice dies, Bob dies",
-// "2 Years before Last Person dies").
+// "2 Years before Last Person dies"). "Now", "Last Person dies" and the
+// death Moments, which the timeline needs, have no Delete: a death Moment
+// goes with its Person.
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
@@ -192,13 +194,15 @@ function MomentEditor({
           Save
         </button>
       </save.Form>
-      <remove.Form method="post" action={action}>
-        <input type="hidden" name="intent" value="delete" />
-        <input type="hidden" name="momentId" value={moment.id} />
-        <button type="submit" className={BUTTON}>
-          Delete
-        </button>
-      </remove.Form>
+      {isTimelineMoment(moment) ? null : (
+        <remove.Form method="post" action={action}>
+          <input type="hidden" name="intent" value="delete" />
+          <input type="hidden" name="momentId" value={moment.id} />
+          <button type="submit" className={BUTTON}>
+            Delete
+          </button>
+        </remove.Form>
+      )}
       {refusal ? <DeleteRefused refusal={refusal} /> : null}
       {deletedWithSave.length > 0 ? (
         <p role="status" className="basis-full text-sm text-slate-700">
@@ -209,16 +213,27 @@ function MomentEditor({
   );
 }
 
+/** Whether the timeline needs this Moment: "Now", "Last Person dies" or a death Moment. */
+function isTimelineMoment(moment: ScenarioMoment) {
+  return moment.timeline !== null || moment.deathOf !== null;
+}
+
 /** Why a Moment wasn't deleted, with every Stream and Moment that uses it. */
 function DeleteRefused({ refusal }: { refusal: DeleteRefusal }) {
   return (
     <div role="alert" className="basis-full text-sm text-red-700">
-      {refusal.message}:
-      <ul aria-label="Used by" className="list-disc pl-5">
-        {refusal.usedBy.map((use) => (
-          <li key={use}>{use}</li>
-        ))}
-      </ul>
+      {refusal.usedBy.length > 0 ? (
+        <>
+          {refusal.message}:
+          <ul aria-label="Used by" className="list-disc pl-5">
+            {refusal.usedBy.map((use) => (
+              <li key={use}>{use}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        refusal.message
+      )}
     </div>
   );
 }
@@ -274,9 +289,10 @@ function MomentInputs({
     moment === undefined
       ? []
       : moments.filter((m) => inputIds(m.calculation).includes(moment.id));
-  // A Moment a Compared Moment compares stays a Simple Moment; the input of
-  // an Offset Moment can't be an Offset Moment.
-  const isCompared = users.some((m) => layerOf(m) === "compared");
+  // A Moment a Compared Moment compares stays a Simple Moment, and so does
+  // "Now"; the input of an Offset Moment can't be an Offset Moment.
+  const keepsFixedYear =
+    users.some((m) => layerOf(m) === "compared") || moment?.timeline === "now";
   const isOffsetInput = users.some((m) => layerOf(m) === "offset");
   const inputs = inputIds(calculation);
   return (
@@ -291,72 +307,90 @@ function MomentInputs({
           className={INPUT}
         />
       </label>
-      <span className="flex items-center gap-1 text-sm">
-        <span aria-hidden>Rule</span>
-        <select
-          aria-label="Rule"
-          name="rule"
-          value={rule}
-          onChange={(event) => setRule(event.target.value as Rule)}
-          className={INPUT}
-        >
-          <option value="fixed">fixed Year</option>
-          <option value="earliest" disabled={isCompared}>
-            earliest of
-          </option>
-          <option value="latest" disabled={isCompared}>
-            latest of
-          </option>
-          <option value="offset" disabled={isCompared || isOffsetInput}>
-            Years before or after
-          </option>
-        </select>
-      </span>
-      {rule === "fixed" ? (
-        <label className="flex items-center gap-1 text-sm">
-          Year
-          <input
-            name="year"
-            type="number"
-            step={1}
-            defaultValue={calculation ? undefined : (moment?.year ?? undefined)}
-            required
-            aria-invalid={errors?.year ? true : undefined}
-            className={`${INPUT} w-20`}
-          />
-        </label>
-      ) : rule === "offset" ? (
-        <OffsetInputs
-          offset={calculation?.rule === "offset" ? calculation : undefined}
-          candidates={others.filter((m) => layerOf(m) !== "offset")}
-          errors={errors}
-        />
+      {moment?.timeline === "lastPersonDies" && moment.calculation ? (
+        // Always the latest of the death Moments: adding and removing People
+        // changes its sources, not the owner.
+        <>
+          <input type="hidden" name="rule" value="latest" />
+          {inputIds(moment.calculation).map((id) => (
+            <input key={id} type="hidden" name="sourceId" value={id} />
+          ))}
+        </>
       ) : (
-        <fieldset
-          aria-invalid={errors?.sources ? true : undefined}
-          className="flex flex-wrap items-center gap-2 text-sm"
-        >
-          <legend className="sr-only">Calculated from</legend>
-          {others.some((m) => layerOf(m) === "simple") ? (
-            others
-              .filter((m) => layerOf(m) === "simple")
-              .map((candidate) => (
-                <label key={candidate.id} className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    name="sourceId"
-                    value={candidate.id}
-                    defaultChecked={inputs.includes(candidate.id)}
-                  />
-                  {candidate.name}
-                </label>
-              ))
+        <>
+          <span className="flex items-center gap-1 text-sm">
+            <span aria-hidden>Rule</span>
+            <select
+              aria-label="Rule"
+              name="rule"
+              value={rule}
+              onChange={(event) => setRule(event.target.value as Rule)}
+              className={INPUT}
+            >
+              <option value="fixed">fixed Year</option>
+              <option value="earliest" disabled={keepsFixedYear}>
+                earliest of
+              </option>
+              <option value="latest" disabled={keepsFixedYear}>
+                latest of
+              </option>
+              <option value="offset" disabled={keepsFixedYear || isOffsetInput}>
+                Years before or after
+              </option>
+            </select>
+          </span>
+          {rule === "fixed" ? (
+            <label className="flex items-center gap-1 text-sm">
+              Year
+              <input
+                name="year"
+                type="number"
+                step={1}
+                defaultValue={
+                  calculation ? undefined : (moment?.year ?? undefined)
+                }
+                required
+                aria-invalid={errors?.year ? true : undefined}
+                className={`${INPUT} w-20`}
+              />
+            </label>
+          ) : rule === "offset" ? (
+            <OffsetInputs
+              offset={calculation?.rule === "offset" ? calculation : undefined}
+              candidates={others.filter((m) => layerOf(m) !== "offset")}
+              errors={errors}
+            />
           ) : (
-            <span className="text-slate-500">
-              Add a Moment with a fixed Year first
-            </span>
+            <fieldset
+              aria-invalid={errors?.sources ? true : undefined}
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              <legend className="sr-only">Calculated from</legend>
+              {others.some((m) => layerOf(m) === "simple") ? (
+                others
+                  .filter((m) => layerOf(m) === "simple")
+                  .map((candidate) => (
+                    <label
+                      key={candidate.id}
+                      className="flex items-center gap-1"
+                    >
+                      <input
+                        type="checkbox"
+                        name="sourceId"
+                        value={candidate.id}
+                        defaultChecked={inputs.includes(candidate.id)}
+                      />
+                      {candidate.name}
+                    </label>
+                  ))
+              ) : (
+                <span className="text-slate-500">
+                  Add a Moment with a fixed Year first
+                </span>
+              )}
+            </fieldset>
           )}
-        </fieldset>
+        </>
       )}
       <label className="flex items-center gap-1 text-sm">
         Color

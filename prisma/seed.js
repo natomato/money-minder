@@ -54,22 +54,50 @@ async function seed() {
   const scenario = await prisma.scenario.create({
     data: {
       name: "Living without the Pension",
-      firstYear: 2024,
-      lastYear: 2040,
       startingBalance: 200000,
       ownerId: alice.id,
-      people: {
-        create: [
-          { name: "Alice", birthYear: 1952 },
-          { name: "Bob", birthYear: 1950 },
-        ],
-      },
     },
   });
   const scenarioId = scenario.id;
 
-  const bobDies = await prisma.moment.create({
-    data: { name: "RIP Bob", year: 2025, color: PALETTE.RED, scenarioId },
+  // The timeline runs at "Now" through "Last Person dies", the latest of the
+  // People's death Moments.
+  await prisma.moment.create({
+    data: {
+      name: "Now",
+      year: 2024,
+      color: PALETTE.DEFAULT,
+      timeline: "now",
+      scenarioId,
+    },
+  });
+  const deathMoment = async (name, birthYear, year, color) => {
+    const person = await prisma.person.create({
+      data: { name, birthYear, scenarioId },
+    });
+    return prisma.moment.create({
+      data: {
+        name: `${name} dies`,
+        year,
+        color,
+        deathOfId: person.id,
+        scenarioId,
+      },
+    });
+  };
+  const aliceDies = await deathMoment("Alice", 1952, 2040, PALETTE.DEFAULT);
+  const bobDies = await deathMoment("Bob", 1950, 2025, PALETTE.RED);
+  await prisma.moment.create({
+    data: {
+      name: "Last Person dies",
+      rule: "latest",
+      color: PALETTE.DEFAULT,
+      timeline: "lastPersonDies",
+      scenarioId,
+      sources: {
+        create: [aliceDies, bobDies].map((m) => ({ sourceMomentId: m.id })),
+      },
+    },
   });
 
   const landSale = await prisma.moment.create({

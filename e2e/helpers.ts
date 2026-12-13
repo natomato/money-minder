@@ -10,8 +10,8 @@ import { createUserSession } from "~/session.server";
 export { deleteUserByEmail } from "~/models/user.server";
 
 /**
- * Creates a minimal Scenario with one Income Stream for a user, directly in
- * the database. Deleted automatically when the user is deleted (cascade).
+ * Creates a minimal Scenario (2024–2030, with the one Person Pat) with one
+ * Income Stream for a user, directly in the database. Deleted automatically when the user is deleted (cascade).
  */
 export async function createDemoScenario(userEmail: string, name: string) {
   const user = await prisma.user.findUniqueOrThrow({
@@ -20,12 +20,11 @@ export async function createDemoScenario(userEmail: string, name: string) {
   const { id: scenarioId } = await prisma.scenario.create({
     data: {
       name,
-      firstYear: 2024,
-      lastYear: 2030,
       startingBalance: 1000,
       ownerId: user.id,
     },
   });
+  await addTimeline(scenarioId, 2024, [PAT_DIES_2030]);
   await prisma.stream.create({
     data: {
       scenarioId,
@@ -52,6 +51,70 @@ export async function createDemoScenario(userEmail: string, name: string) {
   return prisma.scenario.findUniqueOrThrow({
     where: { id: scenarioId },
     include: { streams: true },
+  });
+}
+
+/** A Person for a Scenario's timeline, with the Year of their death Moment. */
+export interface TimelinePerson {
+  name: string;
+  birthYear: number;
+  deathYear: number;
+}
+
+/** The one Person of a Scenario whose timeline ends in 2030. */
+export const PAT_DIES_2030: TimelinePerson = {
+  name: "Pat",
+  birthYear: 1960,
+  deathYear: 2030,
+};
+
+/**
+ * Gives a Scenario its timeline, as creating it in the app does: "Now" in
+ * the Year `now`, each Person with a death Moment, and "Last Person dies",
+ * the latest of them.
+ */
+export async function addTimeline(
+  scenarioId: string,
+  now: number,
+  people: TimelinePerson[],
+) {
+  await prisma.moment.create({
+    data: {
+      scenarioId,
+      name: "Now",
+      year: now,
+      color: "DEFAULT",
+      timeline: "now",
+    },
+  });
+  const deaths = [];
+  for (const { name, birthYear, deathYear } of people) {
+    const person = await prisma.person.create({
+      data: { scenarioId, name, birthYear },
+    });
+    deaths.push(
+      await prisma.moment.create({
+        data: {
+          scenarioId,
+          name: `${name} dies`,
+          year: deathYear,
+          color: "DEFAULT",
+          deathOfId: person.id,
+        },
+      }),
+    );
+  }
+  await prisma.moment.create({
+    data: {
+      scenarioId,
+      name: "Last Person dies",
+      color: "DEFAULT",
+      rule: "latest",
+      timeline: "lastPersonDies",
+      sources: {
+        create: deaths.map((death) => ({ sourceMomentId: death.id })),
+      },
+    },
   });
 }
 
@@ -114,7 +177,7 @@ export async function logInAs(context: BrowserContext, user: User) {
 }
 
 /**
- * Creates a Scenario (2024–2030) with the Moment "Bob retires" in 2027 and
+ * Creates a Scenario (2024–2030, with the one Person Pat) with the Moment "Bob retires" in 2027 and
  * an Income Stream "Pension" that starts at that Moment and stops at
  * "Pension stops" (2030), a Moment created for it.
  */
@@ -125,8 +188,6 @@ export async function createScenarioWithMoment(userEmail: string) {
   const scenario = await prisma.scenario.create({
     data: {
       name: "Retirement",
-      firstYear: 2024,
-      lastYear: 2030,
       startingBalance: 0,
       ownerId: user.id,
       moments: {
@@ -135,6 +196,7 @@ export async function createScenarioWithMoment(userEmail: string) {
     },
     include: { moments: true },
   });
+  await addTimeline(scenario.id, 2024, [PAT_DIES_2030]);
   const moment = scenario.moments[0];
   const stream = await prisma.stream.create({
     data: {
@@ -158,7 +220,7 @@ export async function createScenarioWithMoment(userEmail: string) {
 }
 
 /**
- * Creates a Scenario (2024–2030) with the Moments "Alice dies" (2028) and
+ * Creates a Scenario (2024–2030, with the one Person Pat) with the Moments "Alice dies" (2028) and
  * "Bob dies" (2026), the Calculated Moment "First Person dies" (the earliest
  * of the Moments given by `sourceNames`, both by default), and an Expense
  * Stream "Care" that starts at "First Person dies" and stops at "Care
@@ -174,8 +236,6 @@ export async function createScenarioWithCalculatedMoment(
   const scenario = await prisma.scenario.create({
     data: {
       name: "Later life",
-      firstYear: 2024,
-      lastYear: 2030,
       startingBalance: 0,
       ownerId: user.id,
       moments: {
@@ -187,6 +247,7 @@ export async function createScenarioWithCalculatedMoment(
     },
     include: { moments: true },
   });
+  await addTimeline(scenario.id, 2024, [PAT_DIES_2030]);
   const sources = scenario.moments.filter((m) => sourceNames.includes(m.name));
   const calculated = await prisma.moment.create({
     data: {

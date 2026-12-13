@@ -1,22 +1,19 @@
-import { parsePerson, parseScenarioDetails } from "./household-form";
+import {
+  parseNewPerson,
+  parsePerson,
+  parseScenarioDetails,
+} from "./household-form";
 
 const validScenario = {
   name: "Retire Early",
-  firstYear: "2025",
-  lastYear: "2060",
   startingBalance: "50000",
 };
 
-describe("a Scenario's name, timeline and Starting Balance", () => {
-  test("are accepted when the name is given and the timeline runs forwards", () => {
+describe("a Scenario's name and Starting Balance", () => {
+  test("are accepted when the name is given", () => {
     expect(parseScenarioDetails(validScenario)).toEqual({
       ok: true,
-      value: {
-        name: "Retire Early",
-        firstYear: 2025,
-        lastYear: 2060,
-        startingBalance: 50000,
-      },
+      value: { name: "Retire Early", startingBalance: 50000 },
     });
   });
 
@@ -27,45 +24,6 @@ describe("a Scenario's name, timeline and Starting Balance", () => {
     expect(parseScenarioDetails({ ...validScenario, name: "   " })).toEqual({
       ok: false,
       errors: { name: "Name is required" },
-    });
-  });
-
-  test("a timeline of one Year is accepted", () => {
-    expect(
-      parseScenarioDetails({
-        ...validScenario,
-        firstYear: "2030",
-        lastYear: "2030",
-      }),
-    ).toMatchObject({ ok: true });
-  });
-
-  test("a last Year before the first Year is rejected", () => {
-    expect(
-      parseScenarioDetails({
-        ...validScenario,
-        firstYear: "2030",
-        lastYear: "2029",
-      }),
-    ).toEqual({
-      ok: false,
-      errors: { lastYear: "Last Year can't be before First Year" },
-    });
-  });
-
-  test("Years must be whole Years within a sensible range", () => {
-    expect(
-      parseScenarioDetails({
-        ...validScenario,
-        firstYear: "20x5",
-        lastYear: "3000",
-      }),
-    ).toEqual({
-      ok: false,
-      errors: {
-        firstYear: "First Year must be a Year between 1900 and 2200",
-        lastYear: "Last Year must be a Year between 1900 and 2200",
-      },
     });
   });
 
@@ -88,8 +46,6 @@ describe("a Scenario's name, timeline and Starting Balance", () => {
       ok: false,
       errors: {
         name: "Name is required",
-        firstYear: "First Year must be a Year between 1900 and 2200",
-        lastYear: "Last Year must be a Year between 1900 and 2200",
         startingBalance: "Starting Balance must be a whole number of dollars",
       },
     });
@@ -111,6 +67,32 @@ describe("a Person", () => {
         name: "Name is required",
         birthYear: "Birth year must be a Year between 1900 and 2200",
       },
+    });
+  });
+});
+
+describe("a new Person", () => {
+  test("is accepted with a name, a birth year and the Year of their death Moment", () => {
+    expect(
+      parseNewPerson({ name: "Alice", birthYear: "1960", deathYear: "2050" }),
+    ).toEqual({
+      ok: true,
+      value: { name: "Alice", birthYear: 1960, deathYear: 2050 },
+    });
+  });
+
+  test("needs a whole death Year, not before their birth year", () => {
+    expect(
+      parseNewPerson({ name: "Alice", birthYear: "1960", deathYear: "" }),
+    ).toEqual({
+      ok: false,
+      errors: { deathYear: "Death Year must be a Year between 1900 and 2200" },
+    });
+    expect(
+      parseNewPerson({ name: "Alice", birthYear: "1960", deathYear: "1959" }),
+    ).toEqual({
+      ok: false,
+      errors: { deathYear: "Death Year can't be before the birth year" },
     });
   });
 });

@@ -135,8 +135,6 @@ test.describe("a private Scenario is only open to its owner", () => {
           form: {
             intent: "details",
             name: "Hijacked",
-            firstYear: "2024",
-            lastYear: "2030",
             startingBalance: "0",
           },
           headers: { Origin: baseURL ?? "" },
@@ -157,7 +155,7 @@ test.describe("a private Scenario is only open to its owner", () => {
     }) => {
       const page = await visitorPage(browser, visitor);
       const invalidChanges: [string, Record<string, string>][] = [
-        ["household", { intent: "details", name: "", firstYear: "x" }],
+        ["household", { intent: "details", name: "", startingBalance: "x" }],
         ["household", { intent: "addPerson", personName: "" }],
         ["moments", { intent: "add", name: "", year: "x" }],
         ["streams/new", { name: "", amount: "x" }],

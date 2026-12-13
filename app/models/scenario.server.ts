@@ -31,7 +31,11 @@ import type {
 } from "~/scenario/edits";
 import * as edits from "~/scenario/edits";
 import { Refusal } from "~/scenario/edits";
-import type { PersonDetails, ScenarioDetails } from "~/scenario/household-form";
+import type {
+  NewPersonDetails,
+  PersonDetails,
+  ScenarioDetails,
+} from "~/scenario/household-form";
 import { projectScenario } from "~/scenario/projection";
 import type { StreamFields } from "~/scenario/stream-form";
 import { streamProblems } from "~/scenario/stream-form";
@@ -84,8 +88,6 @@ export async function loadScenario(viewer: Viewer, id: Scenario["id"]) {
     id: record.id,
     name: record.name,
     shared: record.shared,
-    firstYear: record.firstYear,
-    lastYear: record.lastYear,
     startingBalance: record.startingBalance,
     people: record.people,
     ...projection,
@@ -95,6 +97,8 @@ export async function loadScenario(viewer: Viewer, id: Scenario["id"]) {
       color: paletteColor(moment.color, `Moment ${moment.name}`),
       year: resolvedYears.get(moment.id) ?? null,
       calculation: toCalculation(moment),
+      timeline: toEditableMoment(moment).timeline ?? null,
+      deathOf: moment.deathOfId,
     })),
   };
   return found(scenario, access.canEdit);
@@ -357,6 +361,10 @@ export interface ScenarioMoment {
   color: PaletteColor;
   year: number | null;
   calculation: MomentCalculation | null;
+  /** "now" for "Now", "lastPersonDies" for "Last Person dies"; else null. */
+  timeline: "now" | "lastPersonDies" | null;
+  /** For a Person's death Moment, that Person's id; else null. */
+  deathOf: Person["id"] | null;
 }
 
 /**
@@ -546,7 +554,8 @@ async function saveEdit(
 
 /**
  * A Moment's own columns: a Simple Moment's Year, or a Calculated Moment's
- * rule and an Offset Moment's Years (its inputs are rows of their own).
+ * rule and an Offset Moment's Years (its inputs are rows of their own), and
+ * what it is to the timeline.
  */
 function momentColumns({
   name,
@@ -554,29 +563,94 @@ function momentColumns({
   year,
   calculation,
   createdForStream,
+  timeline,
+  deathOf,
 }: EditableMoment) {
-  const common = { name, color, createdForStream };
-  if (!calculation) {
-    return { ...common, year, rule: null, offsetYears: null };
-  }
   return {
-    ...common,
-    year: null,
-    rule: calculation.rule,
-    offsetYears: calculation.rule === "offset" ? calculation.years : null,
+    name,
+    color,
+    ...(calculation
+      ? {
+          year: null,
+          rule: calculation.rule,
+          offsetYears: calculation.rule === "offset" ? calculation.years : null,
+        }
+      : { year, rule: null, offsetYears: null }),
+    createdForStream,
+    timeline: timeline ?? null,
+    deathOfId: deathOf ?? null,
   };
 }
 
-/** Creates a Scenario with its Household, owned by the user creating it. */
+/** The palette color of "Now", "Last Person dies" and the death Moments. */
+const TIMELINE_COLOR: PaletteColor = "DEFAULT";
+
+/**
+ * Creates a Scenario with its Household, owned by the user creating it. Its
+ * timeline runs at "Now", in the Year `now`, through "Last Person dies",
+ * the latest of the People's death Moments. A Scenario has at least one
+ * Person.
+ */
 export function createScenario(
   ownerId: User["id"],
   details: ScenarioDetails,
-  people: PersonDetails[],
+  people: NewPersonDetails[],
+  now: number = new Date().getFullYear(),
 ) {
-  return prisma.scenario.create({
-    data: { ...details, ownerId, people: { create: people } },
+  if (people.length === 0) {
+    throw new Error("A Scenario has at least one Person");
+  }
+  return prisma.$transaction(async (tx) => {
+    const { id } = await tx.scenario.create({
+      data: { ...details, ownerId },
+      select: { id: true },
+    });
+    await tx.moment.createMany({
+      data: [
+        {
+          name: "Now",
+          color: TIMELINE_COLOR,
+          year: now,
+          timeline: "now",
+          scenarioId: id,
+        },
+        {
+          name: "Last Person dies",
+          color: TIMELINE_COLOR,
+          rule: "latest",
+          timeline: "lastPersonDies",
+          scenarioId: id,
+        },
+      ],
+    });
+    for (const person of people) {
+      const added = await addPersonWith(tx, id, person);
+      if (added instanceof Refusal) throw added;
+    }
+    return { id };
+  });
+}
+
+/**
+ * Adds a Person and their death Moment, which joins "Last Person dies" (see
+ * `addPerson` in the edit module).
+ */
+async function addPersonWith(
+  tx: Prisma.TransactionClient,
+  scenarioId: Scenario["id"],
+  { deathYear, ...person }: NewPersonDetails,
+) {
+  const { id: personId } = await tx.person.create({
+    data: { ...person, scenarioId },
     select: { id: true },
   });
+  return editScenario(tx, scenarioId, (scenario) =>
+    edits.addPerson(
+      scenario,
+      { personId, name: person.name, color: TIMELINE_COLOR, year: deathYear },
+      randomUUID(),
+    ),
+  );
 }
 
 /**
@@ -603,20 +677,35 @@ export async function branchScenario(
     const branch = await tx.scenario.create({
       data: {
         name,
-        firstYear: source.firstYear,
-        lastYear: source.lastYear,
         startingBalance: source.startingBalance,
         ownerId: viewer,
-        people: { create: source.people.map(copiedFields) },
       },
       select: { id: true },
     });
 
-    // Each source Moment's id becomes its copy's id.
+    // Each source Person's id becomes its copy's id.
+    const personIds = new Map<Person["id"], Person["id"]>();
+    for (const person of source.people) {
+      const copy = await tx.person.create({
+        data: { ...copiedFields(person), scenarioId: branch.id },
+        select: { id: true },
+      });
+      personIds.set(person.id, copy.id);
+    }
+
+    // Each source Moment's id becomes its copy's id. A death Moment's copy
+    // is the death Moment of its Person's copy.
     const momentIds = new Map<Moment["id"], Moment["id"]>();
     for (const moment of source.moments) {
       const copy = await tx.moment.create({
-        data: { ...copiedFields(moment), scenarioId: branch.id },
+        data: {
+          ...copiedFields(moment),
+          deathOfId:
+            moment.deathOfId === null
+              ? null
+              : (personIds.get(moment.deathOfId) ?? null),
+          scenarioId: branch.id,
+        },
         select: { id: true },
       });
       momentIds.set(moment.id, copy.id);
@@ -671,7 +760,7 @@ function copiedFields<T extends object>(row: T) {
   return fields as Omit<T, (typeof NOT_COPIED)[number]>;
 }
 
-/** Renames a Scenario and changes its timeline and Starting Balance. */
+/** Renames a Scenario and changes its Starting Balance. */
 export function changeScenarioDetails(
   viewer: Viewer,
   scenarioId: Scenario["id"],
@@ -683,16 +772,19 @@ export function changeScenarioDetails(
   });
 }
 
-/** Adds a Person to a Scenario's Household. */
+/**
+ * Adds a Person to a Scenario's Household, with a death Moment in
+ * `deathYear` that joins "Last Person dies" (see `addPerson` in the edit
+ * module).
+ */
 export function addPerson(
   viewer: Viewer,
   scenarioId: Scenario["id"],
-  person: PersonDetails,
+  person: NewPersonDetails,
 ) {
-  return changeScenario(viewer, scenarioId, async (tx) => {
-    await tx.person.create({ data: { ...person, scenarioId } });
-    return null;
-  });
+  return changeScenario(viewer, scenarioId, (tx) =>
+    addPersonWith(tx, scenarioId, person),
+  );
 }
 
 /** Changes the name and birth year of a Person in a Scenario's Household. */
@@ -711,17 +803,29 @@ export function updatePerson(
   });
 }
 
-/** Removes a Person from a Scenario's Household. */
+/**
+ * Removes a Person from a Scenario's Household, with their death Moment.
+ * Refused for the last Person, and, listing what uses it, when anything but
+ * "Last Person dies" uses the death Moment (see `removePerson` in the edit
+ * module).
+ */
 export function removePerson(
   viewer: Viewer,
   scenarioId: Scenario["id"],
   personId: Person["id"],
 ) {
   return changeScenario(viewer, scenarioId, async (tx) => {
-    const { count } = await tx.person.deleteMany({
+    const person = await tx.person.findFirst({
       where: { id: personId, scenarioId },
+      select: { id: true },
     });
-    return count > 0 ? null : NOT_FOUND;
+    if (!person) return NOT_FOUND;
+    const edited = await editScenario(tx, scenarioId, (scenario) =>
+      edits.removePerson(scenario, personId),
+    );
+    if (edited instanceof Refusal || edited === NOT_FOUND) return edited;
+    await tx.person.delete({ where: { id: personId } });
+    return null;
   });
 }
 
