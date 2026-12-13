@@ -6,6 +6,7 @@ import { prisma } from "~/db.server";
 
 import {
   createDemoScenario,
+  createScenarioWithCalculatedMoment,
   createScenarioWithMoment,
   deleteUserByEmail,
   loginAsNewUser,
@@ -34,6 +35,14 @@ async function yearsOnChart(page: Page, name: string) {
     end: Number(el.style.gridColumnEnd),
   }));
   return [start + FIRST_YEAR - 1, end + FIRST_YEAR - 2];
+}
+
+/**
+ * Waits until the page has loaded its scripts, so the editor reacts to input
+ * (typing into it before then is lost when React takes over the page).
+ */
+async function untilInteractive(page: Page) {
+  await page.waitForLoadState("networkidle");
 }
 
 function editor(page: Page) {
@@ -66,13 +75,17 @@ test.describe("Stream editor", () => {
   test("the owner adds a Stream anchored to a Moment", async ({ page }) => {
     await page.goto(`/scenarios/${scenarioId}`);
     await page.getByRole("link", { name: "Add Stream" }).click();
+    await expect(page).toHaveURL(`/scenarios/${scenarioId}/streams/new`);
+    await untilInteractive(page);
 
     await editor(page).getByLabel("Name").fill("Care costs");
     await editor(page).getByLabel("Income or Expense").selectOption("expense");
     await editor(page).getByLabel("Amount", { exact: true }).fill("20000");
     const start = startOrStop(page, "Start");
     await start.getByRole("radio", { name: "Moment" }).check();
-    await start.getByLabel("Start Moment").selectOption("Bob retires");
+    await start
+      .getByLabel("Start Moment")
+      .selectOption({ label: "Bob retires (2027)" });
     const stop = startOrStop(page, "Stop");
     await stop.getByRole("radio", { name: "Length" }).check();
     await stop.getByLabel("Stop Length").fill("3");
@@ -105,6 +118,7 @@ test.describe("Stream editor", () => {
     page,
   }) => {
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
     await editor(page).getByLabel("Amount", { exact: true }).fill("1000");
     await editor(page).getByLabel("Amount per").selectOption("month");
     await editor(page).getByRole("button", { name: "Save" }).click();
@@ -122,6 +136,7 @@ test.describe("Stream editor", () => {
     page,
   }) => {
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
     expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
     const startCap = streamRow(page, "Pension").locator(
       '[data-end-cap][data-side="start"]',
@@ -148,10 +163,35 @@ test.describe("Stream editor", () => {
     expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
   });
 
+  test("a Stream can be anchored to a Calculated Moment, shown at its calculated Year", async ({
+    page,
+  }) => {
+    const later = await createScenarioWithCalculatedMoment(email);
+    await page.goto(
+      `/scenarios/${later.scenario.id}/streams/${later.stream.id}`,
+    );
+    await untilInteractive(page);
+    const startMoment = startOrStop(page, "Start").getByLabel("Start Moment");
+    await expect(startMoment).toHaveValue(later.calculated.id);
+    await expect(startMoment.locator("option:checked")).toHaveText(
+      "First Person dies (calculated: 2026)",
+    );
+
+    const stop = startOrStop(page, "Stop");
+    await stop.getByRole("radio", { name: "Moment" }).check();
+    await stop
+      .getByLabel("Stop Moment")
+      .selectOption({ label: "Alice dies (2028)" });
+    await editor(page).getByRole("button", { name: "Save" }).click();
+    await expect(editor(page).getByRole("status")).toHaveText("Saved");
+    expect(await yearsOnChart(page, "Care")).toEqual([2026, 2028]);
+  });
+
   test("Length can be chosen for only one of Start and Stop", async ({
     page,
   }) => {
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
     const start = startOrStop(page, "Start");
     const stop = startOrStop(page, "Stop");
     await expect(start.getByRole("radio", { name: "Length" })).toBeEnabled();
@@ -165,6 +205,7 @@ test.describe("Stream editor", () => {
 
   test("the owner deletes a Stream", async ({ page }) => {
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
     await editor(page).getByRole("button", { name: "Delete Stream" }).click();
 
     await expect(page).toHaveURL(`/scenarios/${scenarioId}`);
@@ -194,6 +235,7 @@ test.describe("Stream editor", () => {
     expect(response.status()).toBe(404);
 
     await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
     await expect(
       startOrStop(page, "Start").getByLabel("Start Moment"),
     ).toHaveValue(momentId);

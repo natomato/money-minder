@@ -347,3 +347,81 @@ test.each([
     expect(projection.streams[0].yearlyAmounts).toEqual(covered);
   },
 );
+
+describe("Calculated Moments", () => {
+  const moments = [
+    { id: "alice-dies", year: 2033 },
+    { id: "bob-dies", year: 2031 },
+    {
+      id: "first-dies",
+      rule: "earliest" as const,
+      sourceIds: ["alice-dies", "bob-dies"],
+    },
+    {
+      id: "last-dies",
+      rule: "latest" as const,
+      sourceIds: ["alice-dies", "bob-dies"],
+    },
+  ];
+
+  test("a Calculated Moment resolves to the earliest or the latest Year of its sources", () => {
+    const projection = projectScenario(scenario({ moments }));
+
+    expect(projection.moments).toEqual([
+      { id: "alice-dies", year: 2033 },
+      { id: "bob-dies", year: 2031 },
+      { id: "first-dies", year: 2031 },
+      { id: "last-dies", year: 2033 },
+    ]);
+  });
+
+  test("moving a source Moment moves the Streams anchored to a Calculated Moment", () => {
+    const survivorPension = income({
+      start: { kind: "moment", momentId: "first-dies" },
+      stop: { kind: "moment", momentId: "last-dies" },
+    });
+    const before = projectScenario(
+      scenario({ moments, streams: [survivorPension] }),
+    );
+    expect(before.streams[0]).toMatchObject({
+      firstYear: 2031,
+      lastYear: 2033,
+      yearlyAmounts: [0, 100, 100, 100, 0],
+    });
+
+    const bobLivesLonger = moments.map((moment) =>
+      moment.id === "bob-dies" ? { ...moment, year: 2034 } : moment,
+    );
+    const after = projectScenario(
+      scenario({ moments: bobLivesLonger, streams: [survivorPension] }),
+    );
+    expect(after.streams[0]).toMatchObject({
+      firstYear: 2033,
+      lastYear: 2034,
+      yearlyAmounts: [0, 0, 0, 100, 100],
+    });
+  });
+
+  test("a Calculated Moment with no fixed source has no Year, and Streams anchored to it are Invalid Streams", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          { id: "first-dies", rule: "earliest", sourceIds: ["missing"] },
+          { id: "nested", rule: "latest", sourceIds: ["first-dies"] },
+        ],
+        streams: [
+          income({ start: { kind: "moment", momentId: "first-dies" } }),
+        ],
+      }),
+    );
+
+    expect(projection.moments).toEqual([
+      { id: "first-dies", year: null },
+      { id: "nested", year: null },
+    ]);
+    expect(projection.streams[0]).toMatchObject({
+      isInvalid: true,
+      yearlyAmounts: [0, 0, 0, 0, 0],
+    });
+  });
+});

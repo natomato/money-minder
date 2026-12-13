@@ -1,18 +1,34 @@
-import type { Moment, Prisma, Scenario, Stream, User } from "@prisma/client";
+import type {
+  Moment,
+  Person,
+  Prisma,
+  Scenario,
+  Stream,
+  User,
+} from "@prisma/client";
 
 import { prisma } from "~/db.server";
+import type { PersonDetails, ScenarioDetails } from "~/scenario/household-form";
 import type {
   Anchor,
+  CalculatedMomentRule,
   Length,
+  MomentInput,
   ScenarioInput,
   StreamInput,
 } from "~/scenario/projection";
-import { projectScenario } from "~/scenario/projection";
+import { projectScenario, resolveMoments } from "~/scenario/projection";
 import type { StreamFields } from "~/scenario/stream-form";
 import { streamProblems } from "~/scenario/stream-form";
 
+const SCENARIO_INCLUDE = {
+  people: { orderBy: { createdAt: "asc" } },
+  moments: { include: { sources: true } },
+  streams: true,
+} satisfies Prisma.ScenarioInclude;
+
 type ScenarioRecord = Prisma.ScenarioGetPayload<{
-  include: { people: true; moments: true; streams: true };
+  include: typeof SCENARIO_INCLUDE;
 }>;
 
 /** A Stream as the projection sees it, carrying its stored row for the UI. */
@@ -50,18 +66,28 @@ export const NOT_FOUND: NotFound = { found: false };
 export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
   const record = await prisma.scenario.findUnique({
     where: { id },
-    include: { people: true, moments: true, streams: true },
+    include: SCENARIO_INCLUDE,
   });
   const access = accessTo(record, viewer);
   if (!record || !access.found) return NOT_FOUND;
   const projection = projectScenario(toScenarioInput(record));
+  const resolvedYears = new Map(projection.moments.map((m) => [m.id, m.year]));
   const scenario = {
     id: record.id,
     name: record.name,
     shared: record.shared,
+    firstYear: record.firstYear,
+    lastYear: record.lastYear,
+    startingBalance: record.startingBalance,
     people: record.people,
-    moments: record.moments,
     ...projection,
+    moments: record.moments.map((moment): ScenarioMoment => ({
+      id: moment.id,
+      name: moment.name,
+      color: moment.color,
+      year: resolvedYears.get(moment.id) ?? null,
+      calculation: toCalculation(moment),
+    })),
   };
   return found(scenario, access.canEdit);
 }
@@ -239,8 +265,34 @@ export function setSharing(
   });
 }
 
-/** What the owner sets on a Moment: its name, palette color and Year. */
-export type MomentFields = Pick<Moment, "name" | "color" | "year">;
+/** How a Calculated Moment gets its Year from its sources. */
+export interface MomentCalculation {
+  rule: CalculatedMomentRule;
+  sourceIds: Moment["id"][];
+}
+
+/**
+ * A Moment as the Moments panel and the Chart see it. `year` is the resolved
+ * Year (null for a Calculated Moment that can't be resolved); `calculation`
+ * is null for a Moment with a fixed Year.
+ */
+export interface ScenarioMoment {
+  id: Moment["id"];
+  name: string;
+  color: string;
+  year: number | null;
+  calculation: MomentCalculation | null;
+}
+
+/**
+ * What the owner sets on a Moment: its name and palette color, and either a
+ * fixed Year or a calculation from source Moments.
+ */
+export type MomentFields = Pick<Moment, "name" | "color"> &
+  (
+    | { year: number; calculation?: never }
+    | { year?: never; calculation: MomentCalculation }
+  );
 
 /** Adds a Moment to a Scenario. */
 export function addMoment(
@@ -248,14 +300,22 @@ export function addMoment(
   scenarioId: Scenario["id"],
   fields: MomentFields,
 ) {
-  return changeScenario(scenarioId, viewer, (tx) =>
-    tx.moment.create({ data: { ...fields, scenarioId } }),
-  );
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    if (!(await canUseCalculation(tx, scenarioId, null, fields))) {
+      return NOT_FOUND;
+    }
+    const moment = await tx.moment.create({
+      data: { ...momentData(fields), scenarioId },
+    });
+    await setSources(tx, moment.id, fields);
+    return moment;
+  });
 }
 
 /**
- * Renames, recolors or moves a Moment. Moving it moves every Stream anchored
- * to it, because their Anchors refer to the Moment, not to its Year.
+ * Renames, recolors, moves or recalculates a Moment. Moving it moves every
+ * Stream anchored to it, because their Anchors refer to the Moment, not to
+ * its Year.
  */
 export function updateMoment(
   viewer: Viewer,
@@ -264,17 +324,25 @@ export function updateMoment(
   fields: MomentFields,
 ) {
   return changeScenario(scenarioId, viewer, async (tx) => {
+    if (!(await canUseCalculation(tx, scenarioId, id, fields))) {
+      return NOT_FOUND;
+    }
     const { count } = await tx.moment.updateMany({
       where: { id, scenarioId },
-      data: fields,
+      data: momentData(fields),
     });
-    return count > 0 ? null : NOT_FOUND;
+    if (count === 0) return NOT_FOUND;
+    await setSources(tx, id, fields);
+    return null;
   });
 }
 
 /**
- * Deletes a Moment without moving anything on the Chart: every Stream end
- * anchored to it first becomes a Year Anchor at the Moment's Year.
+ * Deletes a Moment without moving anything on the Chart:
+ * - every Stream end anchored to it first becomes a Year Anchor at the
+ *   Moment's Year;
+ * - it is removed from the sources of every Calculated Moment, and one left
+ *   with no source becomes a Moment with a fixed Year at the Year it had.
  */
 export function deleteMoment(
   viewer: Viewer,
@@ -282,18 +350,163 @@ export function deleteMoment(
   id: Moment["id"],
 ) {
   return changeScenario(scenarioId, viewer, async (tx) => {
-    const moment = await tx.moment.findFirst({ where: { id, scenarioId } });
-    if (!moment) return NOT_FOUND;
-    await tx.stream.updateMany({
-      where: { scenarioId, startMomentId: id },
-      data: { startKind: "year", startYear: moment.year, startMomentId: null },
+    const moments = await tx.moment.findMany({
+      where: { scenarioId },
+      include: { sources: true },
     });
-    await tx.stream.updateMany({
-      where: { scenarioId, stopMomentId: id },
-      data: { stopKind: "year", stopYear: moment.year, stopMomentId: null },
-    });
+    if (!moments.some((moment) => moment.id === id)) return NOT_FOUND;
+    const yearBefore = new Map(
+      resolveMoments(moments.map(toMomentInput)).map((m) => [m.id, m.year]),
+    );
+    const year = yearBefore.get(id) ?? null;
+
+    if (year !== null) {
+      await tx.stream.updateMany({
+        where: { scenarioId, startMomentId: id },
+        data: { startKind: "year", startYear: year, startMomentId: null },
+      });
+      await tx.stream.updateMany({
+        where: { scenarioId, stopMomentId: id },
+        data: { stopKind: "year", stopYear: year, stopMomentId: null },
+      });
+    }
+
+    for (const calculated of moments) {
+      const sourceIds = calculated.sources.map((s) => s.sourceMomentId);
+      if (!sourceIds.includes(id)) continue;
+      await tx.momentSource.delete({
+        where: {
+          calculatedMomentId_sourceMomentId: {
+            calculatedMomentId: calculated.id,
+            sourceMomentId: id,
+          },
+        },
+      });
+      const calculatedYear = yearBefore.get(calculated.id) ?? null;
+      if (sourceIds.length === 1 && calculatedYear !== null) {
+        await tx.moment.update({
+          where: { id: calculated.id },
+          data: { rule: null, year: calculatedYear },
+        });
+      }
+    }
+
     await tx.moment.delete({ where: { id } });
     return null;
+  });
+}
+
+function momentData({ name, color, year, calculation }: MomentFields) {
+  return calculation
+    ? { name, color, year: null, rule: calculation.rule }
+    : { name, color, year, rule: null };
+}
+
+/** Replaces a Moment's sources with those its fields give (none if fixed). */
+async function setSources(
+  tx: Prisma.TransactionClient,
+  id: Moment["id"],
+  { calculation }: MomentFields,
+) {
+  await tx.momentSource.deleteMany({ where: { calculatedMomentId: id } });
+  if (!calculation) return;
+  await tx.momentSource.createMany({
+    data: calculation.sourceIds.map((sourceMomentId) => ({
+      calculatedMomentId: id,
+      sourceMomentId,
+    })),
+  });
+}
+
+/**
+ * Whether a Moment (`id`, or null for a new one) can take these fields.
+ * A Calculated Moment needs at least one source, and every source must be
+ * another Moment of this Scenario with a fixed Year. A Moment that is a
+ * source of a Calculated Moment can't become one itself, so they never nest.
+ */
+async function canUseCalculation(
+  tx: Prisma.TransactionClient,
+  scenarioId: Scenario["id"],
+  id: Moment["id"] | null,
+  { calculation }: MomentFields,
+) {
+  if (!calculation) return true;
+  const sourceIds = new Set(calculation.sourceIds);
+  if (sourceIds.size === 0 || (id !== null && sourceIds.has(id))) return false;
+  const fixedSources = await tx.moment.count({
+    where: { id: { in: [...sourceIds] }, scenarioId, rule: null },
+  });
+  if (fixedSources !== sourceIds.size) return false;
+  if (id === null) return true;
+  const usedAsSource = await tx.momentSource.count({
+    where: { sourceMomentId: id },
+  });
+  return usedAsSource === 0;
+}
+
+/** Creates a Scenario with its Household, owned by the user creating it. */
+export function createScenario(
+  ownerId: User["id"],
+  details: ScenarioDetails,
+  people: PersonDetails[],
+) {
+  return prisma.scenario.create({
+    data: { ...details, ownerId, people: { create: people } },
+    select: { id: true },
+  });
+}
+
+/** Renames a Scenario and changes its timeline and Starting Balance. */
+export function changeScenarioDetails(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  details: ScenarioDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    await tx.scenario.update({ where: { id: scenarioId }, data: details });
+    return null;
+  });
+}
+
+/** Adds a Person to a Scenario's Household. */
+export function addPerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  person: PersonDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    await tx.person.create({ data: { ...person, scenarioId } });
+    return null;
+  });
+}
+
+/** Changes the name and birth year of a Person in a Scenario's Household. */
+export function updatePerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  personId: Person["id"],
+  person: PersonDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.person.updateMany({
+      where: { id: personId, scenarioId },
+      data: person,
+    });
+    return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+/** Removes a Person from a Scenario's Household. */
+export function removePerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  personId: Person["id"],
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.person.deleteMany({
+      where: { id: personId, scenarioId },
+    });
+    return count > 0 ? null : NOT_FOUND;
   });
 }
 
@@ -319,7 +532,7 @@ function toScenarioInput(
     lastYear: record.lastYear,
     startingBalance: record.startingBalance,
     people: record.people.map(({ id, birthYear }) => ({ id, birthYear })),
-    moments: record.moments.map(({ id, year }) => ({ id, year })),
+    moments: record.moments.map(toMomentInput),
     streams: record.streams.map((stream) => ({
       id: stream.id,
       direction: stream.direction === "income" ? "income" : "expense",
@@ -339,6 +552,26 @@ function toScenarioInput(
       record: stream,
     })),
   };
+}
+
+type MomentRecord = Moment & { sources: { sourceMomentId: Moment["id"] }[] };
+
+function toCalculation(moment: MomentRecord): MomentCalculation | null {
+  if (moment.rule !== "earliest" && moment.rule !== "latest") return null;
+  return {
+    rule: moment.rule,
+    sourceIds: moment.sources.map((source) => source.sourceMomentId),
+  };
+}
+
+// A stored Moment with neither a Year nor a rule can't be resolved: as a
+// Calculated Moment with no sources it has no Year, and Streams anchored to
+// it are Invalid Streams.
+function toMomentInput(moment: MomentRecord): MomentInput {
+  const calculation = toCalculation(moment);
+  if (calculation) return { id: moment.id, ...calculation };
+  if (moment.year !== null) return { id: moment.id, year: moment.year };
+  return { id: moment.id, rule: "earliest", sourceIds: [] };
 }
 
 // A start or stop that can't be resolved: the projection reports a missing

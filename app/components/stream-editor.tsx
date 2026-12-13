@@ -49,10 +49,16 @@ export interface EditedStream {
   stopLength: number | null;
 }
 
+/**
+ * A Moment a Stream can be anchored to, with its resolved Year (null for a
+ * Calculated Moment that can't be resolved).
+ */
 interface EditorMoment {
   id: string;
   name: string;
-  year: number;
+  year: number | null;
+  /** Set for a Calculated Moment. */
+  calculation: unknown;
 }
 
 type Kind = "year" | "moment" | "length";
@@ -94,7 +100,9 @@ export function StreamEditor({
   }
 
   const sortedMoments = [...moments].sort(
-    (a, b) => a.year - b.year || a.name.localeCompare(b.name),
+    (a, b) =>
+      (a.year ?? Infinity) - (b.year ?? Infinity) ||
+      a.name.localeCompare(b.name),
   );
 
   return (
@@ -283,7 +291,7 @@ function StartOrStopInputs({
       >
         {moments.map((moment) => (
           <option key={moment.id} value={moment.id}>
-            {moment.name}
+            {momentLabel(moment)}
           </option>
         ))}
       </select>
@@ -302,6 +310,12 @@ function StartOrStopInputs({
       </span>
     </fieldset>
   );
+}
+
+/** A Moment's name and resolved Year, marking a Calculated Moment. */
+function momentLabel({ name, year, calculation }: EditorMoment): string {
+  const resolved = year === null ? "no Year" : String(year);
+  return `${name} (${calculation ? `calculated: ${resolved}` : resolved})`;
 }
 
 function kindOf(kind: string | undefined): Kind {

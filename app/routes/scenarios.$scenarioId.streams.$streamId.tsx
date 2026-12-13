@@ -100,7 +100,7 @@ function describeStartOrStop(
   const length = which === "start" ? stream.startLength : stream.stopLength;
   if (kind === "year" && year !== null) return `Year ${year}`;
   if (kind === "moment" && moment) {
-    return `Moment "${moment.name}" (${moment.year})`;
+    return `Moment "${moment.name}" (${moment.year ?? "calculated"})`;
   }
   if (kind === "length" && length !== null) {
     return `Length: ${length} ${length === 1 ? "Year" : "Years"}`;

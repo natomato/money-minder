@@ -19,6 +19,7 @@ export interface MomentErrors {
   name?: string;
   year?: string;
   color?: string;
+  sources?: string;
 }
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
@@ -56,22 +57,30 @@ function parseMomentFields(
   const name = formData.get("name");
   const year = formData.get("year");
   const color = formData.get("color");
+  const rule = formData.get("rule");
+  const isCalculated = rule === "earliest" || rule === "latest";
+  const sourceIds = formData
+    .getAll("sourceId")
+    .filter((id): id is string => typeof id === "string");
   const errors: MomentErrors = {};
   if (typeof name !== "string" || name.trim() === "") {
     errors.name = "Name is required";
   }
-  if (typeof year !== "string" || !/^\d{1,4}$/.test(year.trim())) {
+  if (isCalculated) {
+    if (sourceIds.length === 0) {
+      errors.sources = "Choose at least one Moment to calculate from";
+    }
+  } else if (typeof year !== "string" || !/^\d{1,4}$/.test(year.trim())) {
     errors.year = "Year must be a whole number, like 2030";
   }
   if (typeof color !== "string" || !(color in PALETTE)) {
     errors.color = "Choose a color";
   }
   if (Object.keys(errors).length > 0) return { errors };
+  const common = { name: (name as string).trim(), color: color as string };
   return {
-    fields: {
-      name: (name as string).trim(),
-      year: Number((year as string).trim()),
-      color: color as string,
-    },
+    fields: isCalculated
+      ? { ...common, calculation: { rule, sourceIds } }
+      : { ...common, year: Number((year as string).trim()) },
   };
 }

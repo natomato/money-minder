@@ -58,12 +58,22 @@ model Person {
   updatedAt DateTime @updatedAt
 }
 
+/// A Moment either has a fixed Year (`year` set, `rule` null) or is a
+/// Calculated Moment (`rule` set, `year` null) whose Year is the earliest or
+/// latest of its sources' Years.
 model Moment {
-  id    String @id @default(cuid())
+  id    String  @id @default(cuid())
   name  String
   /// A palette name, shared with Streams.
   color String
-  year  Int
+  year  Int?
+  /// "earliest" or "latest" for a Calculated Moment; null for a fixed Moment.
+  rule  String?
+
+  /// A Calculated Moment's sources: Moments with a fixed Year, at least one.
+  sources   MomentSource[] @relation("CalculatedMoment")
+  /// The Calculated Moments this Moment is a source of.
+  sourceFor MomentSource[] @relation("SourceMoment")
 
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String
@@ -73,6 +83,17 @@ model Moment {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// Links a Calculated Moment to one of its source Moments.
+model MomentSource {
+  calculatedMoment   Moment @relation("CalculatedMoment", fields: [calculatedMomentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  calculatedMomentId String
+  sourceMoment       Moment @relation("SourceMoment", fields: [sourceMomentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  sourceMomentId     String
+
+  @@id([calculatedMomentId, sourceMomentId])
+  @@index([sourceMomentId])
 }
 
 /// A Stream's start and stop are each a kind ("year", "moment" or "length")

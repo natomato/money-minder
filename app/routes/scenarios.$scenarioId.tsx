@@ -62,9 +62,16 @@ export default function ChartPage() {
 
   return (
     <main className="m-4 flex flex-col gap-4">
-      <h1 className="text-2xl">
-        <NavLink to=".">{scenario.name}</NavLink>
-      </h1>
+      <div className="flex items-baseline gap-4">
+        <h1 className="text-2xl">
+          <NavLink to=".">{scenario.name}</NavLink>
+        </h1>
+        {canEdit ? (
+          <Link to="household" className="text-blue-700 underline">
+            Edit Household
+          </Link>
+        ) : null}
+      </div>
       {canEdit ? (
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
@@ -76,7 +83,10 @@ export default function ChartPage() {
       <StreamsPanel
         years={scenario.years}
         streams={streams}
-        moments={scenario.moments}
+        moments={scenario.moments.map((moment) => ({
+          ...moment,
+          isCalculated: moment.calculation !== null,
+        }))}
         people={scenario.people}
         ages={scenario.ages}
       />
@@ -108,7 +118,7 @@ function previewProjection(
   draft: StreamDraft,
   scenario: {
     years: number[];
-    moments: { id: string; year: number }[];
+    moments: { id: string; year: number | null }[];
   },
 ): ChartStreamProjection {
   const id = draft.id ?? NEW_STREAM_ID;
@@ -117,7 +127,10 @@ function previewProjection(
     lastYear: scenario.years[scenario.years.length - 1],
     startingBalance: 0,
     people: [],
-    moments: scenario.moments.map(({ id, year }) => ({ id, year })),
+    // Moments at their resolved Years: Calculated ones are already resolved.
+    moments: scenario.moments.flatMap(({ id, year }) =>
+      year === null ? [] : [{ id, year }],
+    ),
     streams: [
       {
         id,

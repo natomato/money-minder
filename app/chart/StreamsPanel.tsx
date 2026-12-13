@@ -190,7 +190,9 @@ function InvalidMark() {
 }
 
 /**
- * A filled dot in the Moment's color for an end anchored to a Moment, a
+ * A filled dot in the Moment's color for an end anchored to a Moment with a
+ * fixed Year, an open circle in its color for one anchored to a Calculated
+ * Moment, a
  * square block for an end anchored to a Year, nothing for an end set by a
  * Length.
  */
@@ -224,6 +226,16 @@ function EndCap({
     const moment = moments.find((m) => m.id === end.momentId);
     if (!moment) return null;
     const color = paletteColor(moment.color, `Moment ${moment.name}`);
+    if (moment.isCalculated) {
+      return (
+        <span
+          data-end-cap="calculated-moment"
+          data-side={side}
+          title={moment.name}
+          className={`size-4 rounded-full border-[3px] bg-white ${position} ${PALETTE_BORDER_CLASSES[color]}`}
+        />
+      );
+    }
     return (
       <span
         data-end-cap="moment"
