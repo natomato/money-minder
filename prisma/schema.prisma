@@ -54,7 +54,7 @@ model Person {
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String
 
-  /// The Person's death Moment, a source of "Last Person dies".
+  /// The Person's Death Moment, a source of "Last Person dies".
   deathMoment Moment?
 
   createdAt DateTime @default(now())
@@ -82,9 +82,9 @@ model Moment {
   /// created on its own, which stays.
   createdForStream Boolean @default(false)
   /// "now" for the Moment the timeline starts at, "lastPersonDies" for the
-  /// one it runs through (the latest of the death Moments); null otherwise.
+  /// one it runs through (the latest of the Death Moments); null otherwise.
   timeline         String?
-  /// Set for a Person's death Moment: that Person.
+  /// Set for a Person's Death Moment: that Person.
   deathOf          Person? @relation(fields: [deathOfId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   deathOfId        String? @unique
 

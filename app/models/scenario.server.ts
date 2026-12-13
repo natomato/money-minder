@@ -26,8 +26,9 @@ import type {
   EditableStream,
   EditResult,
   MomentCalculation,
-  MomentFields as EditedMomentFields,
+  MomentFields,
   StreamEdit,
+  TimelineRole,
 } from "~/scenario/edits";
 import * as edits from "~/scenario/edits";
 import { Refusal } from "~/scenario/edits";
@@ -196,12 +197,6 @@ export { Refusal };
 
 const ROLLBACK = Symbol("not found: roll back");
 
-/**
- * Thrown when a Stream write breaks the rules every Stream must meet (see
- * `streamProblems`). Callers are expected to check first, so this is a bug.
- */
-export class StreamRuleError extends Error {}
-
 /** What saving a Stream edit did besides the edit itself. */
 export interface SavedStreamEdit {
   /** The names of the Moments created for a Stream that the edit left unused, so deleted. */
@@ -209,8 +204,9 @@ export interface SavedStreamEdit {
 }
 
 /**
- * Adds a Stream to a Scenario. Each typed Year becomes a Moment created for
- * the Stream (see `addStream` in the edit module). Refused as not found when
+ * Adds a Stream to a Scenario. Each Typed Year becomes a Moment Created for
+ * a Stream (see `addStream` in the edit module). Refused when it breaks the
+ * rules every Stream must meet (see `streamProblems`), and as not found when
  * a Moment it's anchored to belongs to another Scenario.
  */
 export function addStream(
@@ -218,16 +214,16 @@ export function addStream(
   scenarioId: Scenario["id"],
   fields: StreamFields,
 ) {
-  assertValidStream(fields);
   const id = randomUUID();
   return changeScenario(viewer, scenarioId, (tx) =>
     editScenario(
       tx,
       scenarioId,
       (scenario) =>
-        momentsAreIn(scenario, fields)
+        streamRefusal(fields) ??
+        (momentsAreIn(scenario, fields)
           ? edits.addStream(scenario, streamEdit(id, fields), randomUUID)
-          : NOT_FOUND,
+          : NOT_FOUND),
       { id, ...streamDetails(fields) },
     ),
   );
@@ -235,9 +231,10 @@ export function addStream(
 
 /**
  * Replaces everything about a Stream: its name, color, direction, amount,
- * start and stop. Each typed Year becomes a Moment created for the Stream,
- * and Moments created for a Stream that it leaves unused are deleted (see
- * `updateStream` in the edit module). Refused as not found when a Moment
+ * start and stop. Each Typed Year becomes a Moment Created for a Stream, and
+ * Moments Created for a Stream that it leaves unused are deleted (see
+ * `updateStream` in the edit module). Refused when it breaks the rules every
+ * Stream must meet (see `streamProblems`), and as not found when a Moment
  * it's anchored to belongs to another Scenario.
  */
 export function updateStream(
@@ -246,15 +243,15 @@ export function updateStream(
   id: Stream["id"],
   fields: StreamFields,
 ) {
-  assertValidStream(fields);
   return changeScenario(viewer, scenarioId, (tx) =>
     editScenario(
       tx,
       scenarioId,
       (scenario) =>
-        hasStream(scenario, id) && momentsAreIn(scenario, fields)
+        streamRefusal(fields) ??
+        (hasStream(scenario, id) && momentsAreIn(scenario, fields)
           ? edits.updateStream(scenario, streamEdit(id, fields), randomUUID)
-          : NOT_FOUND,
+          : NOT_FOUND),
       { id, ...streamDetails(fields) },
     ),
   );
@@ -276,9 +273,10 @@ export function deleteStream(
   );
 }
 
-function assertValidStream(fields: StreamFields) {
+/** A Refusal saying which rules every Stream must meet these fields break, or null. */
+function streamRefusal(fields: StreamFields): Refusal | null {
   const problems = Object.values(streamProblems(fields));
-  if (problems.length > 0) throw new StreamRuleError(problems.join(". "));
+  return problems.length > 0 ? new Refusal(problems.join(". ")) : null;
 }
 
 function hasStream(scenario: EditableScenario, id: Stream["id"]) {
@@ -291,7 +289,8 @@ function momentsAreIn(
   { start, stop }: StreamFields,
 ) {
   return [start, stop].every(
-    (end) => end.kind !== "moment" || hasMoment(scenario, end.momentId),
+    (endpoint) =>
+      endpoint.kind !== "moment" || hasMoment(scenario, endpoint.momentId),
   );
 }
 
@@ -322,7 +321,10 @@ function streamDetails({
  * A Stream's Endpoints as stored: each is a kind plus that kind's column,
  * and for an Anchor whether it is Inclusive (true for a Length, unused).
  */
-function endColumns({ start, stop }: Pick<EditableStream, "start" | "stop">) {
+function endpointColumns({
+  start,
+  stop,
+}: Pick<EditableStream, "start" | "stop">) {
   return {
     startKind: start.kind,
     startMomentId: start.kind === "moment" ? start.momentId : null,
@@ -362,16 +364,10 @@ export interface ScenarioMoment {
   year: number | null;
   calculation: MomentCalculation | null;
   /** "now" for "Now", "lastPersonDies" for "Last Person dies"; else null. */
-  timeline: "now" | "lastPersonDies" | null;
-  /** For a Person's death Moment, that Person's id; else null. */
+  timeline: TimelineRole | null;
+  /** For a Person's Death Moment, that Person's id; else null. */
   deathOf: Person["id"] | null;
 }
-
-/**
- * What the owner sets on a Moment: its name and palette color, and either a
- * Year (a Simple Moment) or a calculation from other Moments.
- */
-export type MomentFields = EditedMomentFields & { color: PaletteColor };
 
 /**
  * Adds a Moment to a Scenario. Refused, with a message, when the rules forbid
@@ -380,7 +376,7 @@ export type MomentFields = EditedMomentFields & { color: PaletteColor };
 export function addMoment(
   viewer: Viewer,
   scenarioId: Scenario["id"],
-  fields: MomentFields,
+  fields: MomentFields<PaletteColor>,
 ) {
   const id = randomUUID();
   return changeScenario(viewer, scenarioId, async (tx) => {
@@ -403,7 +399,7 @@ export function updateMoment(
   viewer: Viewer,
   scenarioId: Scenario["id"],
   id: Moment["id"],
-  fields: MomentFields,
+  fields: MomentFields<PaletteColor>,
 ) {
   return changeScenario(viewer, scenarioId, (tx) =>
     editScenario(tx, scenarioId, (scenario) =>
@@ -521,7 +517,7 @@ async function saveEdit(
         direction: own.direction,
         amountPerYear: own.amountPerYear,
       }),
-      ...endColumns(stream),
+      ...endpointColumns(stream),
     };
     if (!old) {
       if (!own) throw new Error(`No details to create Stream ${stream.name}`);
@@ -543,8 +539,7 @@ async function saveEdit(
     });
   }
 
-  const kept = new Set(after.moments.map((m) => m.id));
-  const deleted = before.moments.filter((m) => !kept.has(m.id));
+  const deleted = edits.deletedMoments(before, after);
   if (deleted.length > 0) {
     await tx.moment.deleteMany({
       where: { id: { in: deleted.map((m) => m.id) }, scenarioId },
@@ -582,13 +577,13 @@ function momentColumns({
   };
 }
 
-/** The palette color of "Now", "Last Person dies" and the death Moments. */
+/** The palette color of "Now", "Last Person dies" and the Death Moments. */
 const TIMELINE_COLOR: PaletteColor = "DEFAULT";
 
 /**
  * Creates a Scenario with its Household, owned by the user creating it. Its
  * timeline runs at "Now", in the Year `now`, through "Last Person dies",
- * the latest of the People's death Moments. A Scenario has at least one
+ * the latest of the People's Death Moments. A Scenario has at least one
  * Person.
  */
 export function createScenario(
@@ -624,7 +619,7 @@ export function createScenario(
       ],
     });
     for (const person of people) {
-      const added = await addPersonWith(tx, id, person);
+      const added = await addPersonAndDeathMoment(tx, id, person);
       if (added instanceof Refusal) throw added;
     }
     return { id };
@@ -632,10 +627,10 @@ export function createScenario(
 }
 
 /**
- * Adds a Person and their death Moment, which joins "Last Person dies" (see
+ * Adds a Person and their Death Moment, which joins "Last Person dies" (see
  * `addPerson` in the edit module).
  */
-async function addPersonWith(
+async function addPersonAndDeathMoment(
   tx: Prisma.TransactionClient,
   scenarioId: Scenario["id"],
   { deathYear, ...person }: NewPersonDetails,
@@ -693,8 +688,8 @@ export async function branchScenario(
       personIds.set(person.id, copy.id);
     }
 
-    // Each source Moment's id becomes its copy's id. A death Moment's copy
-    // is the death Moment of its Person's copy.
+    // Each source Moment's id becomes its copy's id. A Death Moment's copy
+    // is the Death Moment of its Person's copy.
     const momentIds = new Map<Moment["id"], Moment["id"]>();
     for (const moment of source.moments) {
       const copy = await tx.moment.create({
@@ -773,7 +768,7 @@ export function changeScenarioDetails(
 }
 
 /**
- * Adds a Person to a Scenario's Household, with a death Moment in
+ * Adds a Person to a Scenario's Household, with a Death Moment in
  * `deathYear` that joins "Last Person dies" (see `addPerson` in the edit
  * module).
  */
@@ -783,7 +778,7 @@ export function addPerson(
   person: NewPersonDetails,
 ) {
   return changeScenario(viewer, scenarioId, (tx) =>
-    addPersonWith(tx, scenarioId, person),
+    addPersonAndDeathMoment(tx, scenarioId, person),
   );
 }
 
@@ -804,9 +799,9 @@ export function updatePerson(
 }
 
 /**
- * Removes a Person from a Scenario's Household, with their death Moment.
+ * Removes a Person from a Scenario's Household, with their Death Moment.
  * Refused for the last Person, and, listing what uses it, when anything but
- * "Last Person dies" uses the death Moment (see `removePerson` in the edit
+ * "Last Person dies" uses the Death Moment (see `removePerson` in the edit
  * module).
  */
 export function removePerson(

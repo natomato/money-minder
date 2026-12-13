@@ -8,9 +8,14 @@ import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { Form, useOutletContext } from "react-router";
 
-import type { EditableStream, EndpointChoice } from "~/scenario/edits";
-import { defaultInclusive } from "~/scenario/edits";
-import type { StreamInput } from "~/scenario/projection";
+import { deletedMomentsMessage } from "~/components/deleted-moments-message";
+import type {
+  EditableStream,
+  EndpointChoice,
+  MomentCalculation,
+} from "~/scenario/edits";
+import { momentKind, storedOrDefaultInclusive } from "~/scenario/edits";
+import type { Side, StreamInput } from "~/scenario/projection";
 import type { StreamErrors } from "~/scenario/stream-form";
 import { parseAmountPerYear, parseStartOrStop } from "~/scenario/stream-form";
 import { PALETTE_COLORS } from "~/utils/palette";
@@ -65,7 +70,7 @@ interface EditorMoment {
   name: string;
   year: number | null;
   /** Set for a Calculated Moment. */
-  calculation: unknown;
+  calculation: MomentCalculation | null;
 }
 
 /** What an Endpoint is set to: a typed Year, a Moment or a Length. */
@@ -98,24 +103,18 @@ export function StreamEditor({
 
   /**
    * Whether an Anchor the editor shows is Inclusive until the owner changes
-   * it: the stored choice while it stays linked to the stored Moment;
-   * otherwise the edit module's default for a new link. A typed Year makes a
-   * new Moment, so its Anchor is the first linked: Inclusive.
+   * it: the edit module's stored-or-default choice. A Typed Year makes a new
+   * Moment, so its Anchor is the first linked: Inclusive.
    */
   function inclusiveFor(
-    side: "start" | "stop",
+    side: Side,
     kind: Kind,
     momentId: string | undefined,
   ): boolean {
     if (kind !== "moment" || momentId === undefined) return true;
-    const stored =
-      side === "start" ? stream?.startMomentId : stream?.stopMomentId;
-    if (stream && stored === momentId) {
-      return side === "start" ? stream.startInclusive : stream.stopInclusive;
-    }
-    return defaultInclusive({ streams }, stream?.id, side, momentId);
+    return storedOrDefaultInclusive({ streams }, stream?.id, side, momentId);
   }
-  const initialMomentId = (side: "start" | "stop") =>
+  const initialMomentId = (side: Side) =>
     (side === "start" ? stream?.startMomentId : stream?.stopMomentId) ??
     sortedMoments[0]?.id;
   const [startInclusive, setStartInclusive] = useState(() =>
@@ -297,14 +296,14 @@ function StartOrStopInputs({
   moments,
   defaultYear,
 }: {
-  which: "start" | "stop";
+  which: Side;
   stream?: EditedStream;
   kind: Kind;
   onKindChange: (kind: Kind) => void;
   inclusive: boolean;
   onInclusiveChange: (inclusive: boolean) => void;
   inclusiveFor: (
-    side: "start" | "stop",
+    side: Side,
     kind: Kind,
     momentId: string | undefined,
   ) => boolean;
@@ -409,19 +408,14 @@ function StartOrStopInputs({
 }
 
 /** A Moment's name and resolved Year, marking a Calculated Moment. */
-function momentLabel({ name, year, calculation }: EditorMoment): string {
-  const resolved = year === null ? "no Year" : String(year);
-  return `${name} (${calculation ? `calculated: ${resolved}` : resolved})`;
+function momentLabel(moment: EditorMoment): string {
+  const resolved = moment.year === null ? "no Year" : String(moment.year);
+  const calculated = momentKind(moment) !== "simple";
+  return `${moment.name} (${calculated ? `calculated: ${resolved}` : resolved})`;
 }
 
 function kindOf(kind: string | undefined): Kind {
   return kind === "moment" || kind === "length" ? kind : "year";
-}
-
-/** Tells the owner which Moments created for a Stream went with an edit. */
-export function deletedMomentsMessage(names: string[]): string {
-  const list = names.map((name) => `"${name}"`).join(", ");
-  return `Deleted ${names.length === 1 ? "the Moment" : "the Moments"} ${list}, which nothing else used`;
 }
 
 function money(amount: number): string {

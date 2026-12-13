@@ -78,7 +78,7 @@ export function ScenarioDetailsFields({
 
 /**
  * A Person's name and birth year inputs, plus, for a Person being added, the
- * Year of their death Moment. They carry their own accessible labels (e.g.
+ * Year of their Death Moment. They carry their own accessible labels (e.g.
  * "Person 1 name"), since several Persons share one form.
  */
 export function PersonFields({
@@ -90,7 +90,7 @@ export function PersonFields({
 }: {
   nameLabel: string;
   birthYearLabel: string;
-  /** Given only for a Person being added; their death Moment moves later. */
+  /** Given only for a Person being added; their Death Moment moves later. */
   deathYearLabel?: string;
   defaults?: { name: string; birthYear: number };
   errors?: { name?: string; birthYear?: string; deathYear?: string };

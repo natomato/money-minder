@@ -7,6 +7,7 @@ import type {
   EditableMoment,
   EditableStream,
   MomentCalculation,
+  TimelineRole,
 } from "~/scenario/edits";
 import * as edits from "~/scenario/edits";
 import type {
@@ -44,7 +45,7 @@ export function toScenarioInput(
   record: ScenarioRecord,
 ): ScenarioInput<ScenarioStream> {
   // A missing "Now" or "Last Person dies" makes an empty timeline.
-  const timelineMoment = (timeline: "now" | "lastPersonDies") =>
+  const timelineMoment = (timeline: TimelineRole) =>
     record.moments.find((moment) => moment.timeline === timeline)?.id ?? "";
   return {
     nowMomentId: timelineMoment("now"),
@@ -101,9 +102,7 @@ export function toEditableMoment(moment: MomentRecord): EditableMoment {
   };
 }
 
-function isTimeline(
-  timeline: string | null,
-): timeline is NonNullable<EditableMoment["timeline"]> {
+function isTimeline(timeline: string | null): timeline is TimelineRole {
   return timeline === "now" || timeline === "lastPersonDies";
 }
 

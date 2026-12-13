@@ -5,7 +5,6 @@ import type { ActionFunctionArgs } from "react-router";
 import { data } from "react-router";
 import invariant from "tiny-invariant";
 
-import type { MomentFields } from "~/models/scenario.server";
 import {
   addMoment,
   deleteMoment,
@@ -14,6 +13,7 @@ import {
   requireOwner,
   updateMoment,
 } from "~/models/scenario.server";
+import type { MomentFields } from "~/scenario/edits";
 import {
   EARLIEST_YEAR,
   LATEST_YEAR,
@@ -53,7 +53,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (deleted.value instanceof Refusal) {
       const refusal: DeleteRefusal = {
         message: deleted.value.message,
-        usedBy: deleted.value.reasons,
+        usedBy: deleted.value.usedBy,
       };
       return data(
         { errors: undefined, momentId: id, refusal },
@@ -92,7 +92,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 function parseMomentFields(
   formData: FormData,
 ):
-  | { fields: MomentFields; errors?: never }
+  | { fields: MomentFields<PaletteColor>; errors?: never }
   | { fields?: never; errors: MomentErrors } {
   const name = formData.get("name");
   const year = parseYear(formData.get("year"));

@@ -189,7 +189,7 @@ test.describe("Scenarios and their Household", () => {
     await expectAges(page, "Alice", agesFromNow(1960, 3));
   });
 
-  test("moving a Person's death Moment changes where the Chart ends", async ({
+  test("moving a Person's Death Moment changes where the Chart ends", async ({
     page,
   }) => {
     await createScenario(page, {

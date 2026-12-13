@@ -514,8 +514,10 @@ describe("the default for a new Anchor", () => {
             ["start", start],
             ["stop", stop],
           ] as const
-        ).flatMap(([side, end]) =>
-          end.kind === "moment" ? [[`${name} ${side}`, end.inclusive]] : [],
+        ).flatMap(([side, endpoint]) =>
+          endpoint.kind === "moment"
+            ? [[`${name} ${side}`, endpoint.inclusive]]
+            : [],
         ),
       ),
     );
@@ -753,7 +755,7 @@ describe("the default for a new Anchor", () => {
   });
 });
 
-describe('the timeline: "Now", the death Moments and "Last Person dies"', () => {
+describe('the timeline: "Now", the Death Moments and "Last Person dies"', () => {
   const now: EditableMoment = {
     ...simple("now", 2030),
     name: "Now",
@@ -800,17 +802,17 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
     );
   });
 
-  test('"Now" keeps a fixed Year', () => {
+  test('"Now" stays a Simple Moment', () => {
     const result = updateMoment(household, "now", {
       name: "Now",
       color: "blue",
       calculation: { rule: "earliest", sourceIds: ["alice-dies"] },
     });
 
-    expect(result).toEqual(new Refusal('"Now" keeps a fixed Year'));
+    expect(result).toEqual(new Refusal('"Now" stays a Simple Moment'));
   });
 
-  test('"Last Person dies" can\'t be deleted, and stays the latest of the death Moments', () => {
+  test('"Last Person dies" can\'t be deleted, and stays the latest of the Death Moments', () => {
     expect(deleteMoment(household, "last-person-dies")).toEqual(
       new Refusal(
         '"Last Person dies" ends the timeline, so it can\'t be deleted',
@@ -827,7 +829,7 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
       }),
     ).toEqual(
       new Refusal(
-        '"Last Person dies" is always the latest of the death Moments',
+        '"Last Person dies" is always the latest of the Death Moments',
       ),
     );
   });
@@ -858,15 +860,15 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
     );
   });
 
-  test("a death Moment is deleted only by removing its Person", () => {
+  test("a Death Moment is deleted only by removing its Person", () => {
     expect(deleteMoment(household, "alice-dies")).toEqual(
       new Refusal(
-        "Alice dies is a Person's death Moment, so it goes only when its Person is removed",
+        "Alice dies is a Person's Death Moment, so it goes only when its Person is removed",
       ),
     );
   });
 
-  test('"Now" and the death Moments survive the tidying up of unused Moments, even created for a Stream', () => {
+  test('"Now" and the Death Moments survive the tidying up of unused Moments, even created for a Stream', () => {
     const createdForStreams = scenario({
       moments: [
         { ...now, createdForStream: true },
@@ -881,7 +883,7 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
     );
   });
 
-  test('adding a Person adds their death Moment to "Last Person dies"', () => {
+  test('adding a Person adds their Death Moment to "Last Person dies"', () => {
     const after = addPerson(
       household,
       { personId: "carol", name: "Carol", color: "green", year: 2055 },
@@ -916,7 +918,7 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
     );
   });
 
-  test('removing a Person removes their death Moment, also from "Last Person dies"', () => {
+  test('removing a Person removes their Death Moment, also from "Last Person dies"', () => {
     const after = removePerson(household, "alice");
 
     expect(after).toEqual(
@@ -933,7 +935,7 @@ describe('the timeline: "Now", the death Moments and "Last Person dies"', () => 
     );
   });
 
-  test("removing a Person whose death Moment is in use is refused, listing what uses it", () => {
+  test("removing a Person whose Death Moment is in use is refused, listing what uses it", () => {
     const firstPersonDies = {
       ...compared("first-dies", "earliest", ["alice-dies", "bob-dies"]),
       name: "First Person dies",

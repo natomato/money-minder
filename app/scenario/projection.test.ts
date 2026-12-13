@@ -24,7 +24,7 @@ function exclusive(year: number): Anchor {
 
 /**
  * The Moments of a timeline at "Now" through "Last Person dies", the latest
- * of one death Moment: by default 2030 to 2034.
+ * of one Death Moment: by default 2030 to 2034.
  */
 function timeline(now = 2030, personDies = 2034): MomentInput[] {
   return [
@@ -57,10 +57,10 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     ...overrides,
   };
   const yearMoments = base.streams.flatMap(({ start, stop }) =>
-    [start, stop].flatMap((end) => {
-      if (end.kind !== "moment") return [];
-      const match = /^moment-(\d+)$/.exec(end.momentId);
-      return match ? [{ id: end.momentId, year: Number(match[1]) }] : [];
+    [start, stop].flatMap((endpoint) => {
+      if (endpoint.kind !== "moment") return [];
+      const match = /^moment-(\d+)$/.exec(endpoint.momentId);
+      return match ? [{ id: endpoint.momentId, year: Number(match[1]) }] : [];
     }),
   );
   const ids = new Set(base.moments.map((moment) => moment.id));
@@ -901,13 +901,13 @@ describe("the timeline", () => {
     },
   ];
 
-  test('the timeline runs at "Now" through "Last Person dies", the latest of the death Moments (use case 14)', () => {
+  test('the timeline runs at "Now" through "Last Person dies", the latest of the Death Moments (use case 14)', () => {
     const projection = projectScenario(scenario({ moments: household }));
 
     expect(projection.years).toEqual([2030, 2031, 2032, 2033]);
   });
 
-  test("the timeline's end follows the death Moments, so each case ends where its last Person dies (use case 15)", () => {
+  test("the timeline's end follows the Death Moments, so each case ends where its last Person dies (use case 15)", () => {
     const withDeaths = (aliceDies: number, bobDies: number) =>
       household.map((moment) =>
         moment.id === "alice-dies"

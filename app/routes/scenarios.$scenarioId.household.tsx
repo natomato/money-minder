@@ -1,7 +1,7 @@
 // Editing a Scenario's name and Household (Starting Balance and People).
 // Shown under the Chart, which updates after every change. The timeline runs
 // at "Now" through "Last Person dies": adding or removing a Person changes
-// it, and the Moments panel moves "Now" and the death Moments.
+// it, and the Moments panel moves "Now" and the Death Moments.
 import { useEffect, useRef } from "react";
 import type { ActionFunctionArgs } from "react-router";
 import { data, useFetcher, useRouteLoaderData } from "react-router";
@@ -56,7 +56,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (removed.value instanceof Refusal) {
       const refusal: RemoveRefusal = {
         message: removed.value.message,
-        usedBy: removed.value.reasons,
+        usedBy: removed.value.usedBy,
       };
       return data({ errors: undefined, refusal }, { status: 400 });
     }
@@ -89,7 +89,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
 type Errors = Record<string, string | undefined> | undefined;
 
-/** Why a Person wasn't removed, and what uses their death Moment. */
+/** Why a Person wasn't removed, and what uses their Death Moment. */
 interface RemoveRefusal {
   message: string;
   usedBy: string[];

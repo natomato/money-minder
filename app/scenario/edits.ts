@@ -9,6 +9,7 @@ import type {
   ComparedMomentRule,
   Length,
   MomentInput,
+  Side,
 } from "~/scenario/projection";
 
 /** How a Compared Moment gets its Year: the earliest or latest of Simple Moments. */
@@ -38,15 +39,27 @@ export function inputIds(calculation: MomentCalculation | null): string[] {
     : calculation.sourceIds;
 }
 
-/** Which of the three layers a Moment is in (ADR-0003). */
-export type MomentLayer = "simple" | "compared" | "offset";
+/**
+ * A Moment's kind, which is also its layer (ADR-0003): a Simple Moment, a
+ * Compared Moment or an Offset Moment.
+ */
+export type MomentKind = "simple" | "compared" | "offset";
 
-export function layerOf({
+/** The one way to tell a Moment's kind: by its calculation. */
+export function momentKind({
   calculation,
-}: Pick<EditableMoment, "calculation">): MomentLayer {
+}: {
+  calculation: MomentCalculation | null;
+}): MomentKind {
   if (!calculation) return "simple";
   return calculation.rule === "offset" ? "offset" : "compared";
 }
+
+/**
+ * What a Moment is to the Timeline: "now" for "Now", which it starts at, and
+ * "lastPersonDies" for "Last Person dies", which it runs through.
+ */
+export type TimelineRole = "now" | "lastPersonDies";
 
 /**
  * A Moment as edits see it: a Simple Moment (`calculation` null) or a
@@ -66,12 +79,12 @@ export interface EditableMoment {
    */
   createdForStream: boolean;
   /**
-   * Set for the Moment that starts the timeline ("Now") and the one it runs
-   * through ("Last Person dies", the latest of the death Moments); absent for
+   * Set for the Moment that starts the Timeline ("Now") and the one it runs
+   * through ("Last Person dies", the latest of the Death Moments); absent for
    * every other Moment.
    */
-  timeline?: "now" | "lastPersonDies";
-  /** Set for a Person's death Moment: the Person's id. */
+  timeline?: TimelineRole;
+  /** Set for a Person's Death Moment: the Person's id. */
   deathOf?: string;
 }
 
@@ -90,23 +103,27 @@ export interface EditableScenario {
 }
 
 /**
- * What the owner sets on a Moment: its name and palette color, and either a
- * Year (a Simple Moment) or a calculation from other Moments.
+ * What the owner sets on a Moment: its name and palette color (`Color`, for
+ * callers that know the palette), and either a Year (a Simple Moment) or a
+ * calculation from other Moments.
  */
-export type MomentFields = { name: string; color: string } & (
+export type MomentFields<Color extends string = string> = {
+  name: string;
+  color: Color;
+} & (
   | { year: number; calculation?: never }
   | { year?: never; calculation: MomentCalculation }
 );
 
 /**
  * An edit the rules forbid. Nothing changes; the message says why, for the
- * owner to put right, and `reasons` lists anything in the way (for a Moment
- * in use, what uses it).
+ * owner to put right, and `usedBy` lists what uses the Moment in the way
+ * ("Stream: Pension"), if anything does.
  */
 export class Refusal {
   constructor(
     readonly message: string,
-    readonly reasons: string[] = [],
+    readonly usedBy: string[] = [],
   ) {}
 }
 
@@ -158,9 +175,9 @@ export function updateMoment(
 }
 
 /**
- * Why a Moment of the timeline can't take these fields, or null when it can:
- * "Now" keeps a fixed Year, and "Last Person dies" stays the latest of the
- * death Moments.
+ * Why a Moment of the Timeline can't take these fields, or null when it can:
+ * "Last Person dies" stays the latest of the Death Moments. ("Now" staying a
+ * Simple Moment is a rule of kinds: see `kindProblem`.)
  */
 function timelineProblem(
   { moments }: EditableScenario,
@@ -168,9 +185,6 @@ function timelineProblem(
   { calculation }: MomentFields,
 ): string | null {
   const moment = moments.find((m) => m.id === id);
-  if (moment?.timeline === "now" && calculation) {
-    return '"Now" keeps a fixed Year';
-  }
   if (moment?.timeline === "lastPersonDies") {
     const deathIds = moments.filter((m) => m.deathOf).map((m) => m.id);
     const sourceIds = new Set(inputIds(calculation ?? null));
@@ -179,10 +193,83 @@ function timelineProblem(
       sourceIds.size === deathIds.length &&
       deathIds.every((deathId) => sourceIds.has(deathId));
     if (!isLatestOfDeaths) {
-      return '"Last Person dies" is always the latest of the death Moments';
+      return LAST_PERSON_DIES_RULE;
     }
   }
   return null;
+}
+
+const LAST_PERSON_DIES_RULE =
+  '"Last Person dies" is always the latest of the Death Moments';
+
+/** The Moments a Moment of each Calculated kind can take as inputs (ADR-0003). */
+const INPUT_KINDS: Record<Exclude<MomentKind, "simple">, MomentKind[]> = {
+  compared: ["simple"],
+  offset: ["simple", "compared"],
+};
+
+/** A Moment as the layer rules (ADR-0003) see it. */
+type LayeredMoment = Pick<EditableMoment, "id" | "calculation"> & {
+  timeline?: TimelineRole | null;
+};
+
+/**
+ * The Moments a Moment (`id`, or null for a new one) of a Calculated kind
+ * can take as inputs: the Scenario's other Moments of a kind it can use.
+ */
+export function possibleInputs<M extends LayeredMoment>(
+  moments: M[],
+  id: string | null,
+  kind: Exclude<MomentKind, "simple">,
+): M[] {
+  return moments.filter(
+    (moment) =>
+      moment.id !== id && INPUT_KINDS[kind].includes(momentKind(moment)),
+  );
+}
+
+/**
+ * The kinds a Moment (`id`, or null for a new one) can take, given what it
+ * is to the Timeline and what uses it (see `kindProblem`).
+ */
+export function allowedKinds(
+  moments: LayeredMoment[],
+  id: string | null,
+): MomentKind[] {
+  const kinds: MomentKind[] = ["simple", "compared", "offset"];
+  return kinds.filter((kind) => kindProblem(moments, id, "", kind) === null);
+}
+
+/**
+ * Why a Moment (`id`, or null for a new one) named `name` can't be of this
+ * kind, or null when it can. "Now" stays a Simple Moment and "Last Person
+ * dies" a Compared Moment. A Moment that is an input keeps a kind its users
+ * can take: a Moment a Compared Moment compares stays a Simple Moment, and
+ * the input of an Offset Moment can't be an Offset Moment.
+ */
+function kindProblem(
+  moments: LayeredMoment[],
+  id: string | null,
+  name: string,
+  kind: MomentKind,
+): string | null {
+  if (id === null) return null;
+  const moment = moments.find((m) => m.id === id);
+  if (moment?.timeline === "now" && kind !== "simple") {
+    return '"Now" stays a Simple Moment';
+  }
+  if (moment?.timeline === "lastPersonDies" && kind !== "compared") {
+    return LAST_PERSON_DIES_RULE;
+  }
+  const users = moments.filter((m) => inputIds(m.calculation).includes(id));
+  const forbidden = users.find(
+    (user) =>
+      !INPUT_KINDS[momentKind(user) as "compared" | "offset"].includes(kind),
+  );
+  if (!forbidden) return null;
+  return momentKind(forbidden) === "compared"
+    ? `${name} is compared by a Compared Moment, so it stays a Simple Moment`
+    : `${name} is the input of an Offset Moment, so it can't be an Offset Moment itself`;
 }
 
 /**
@@ -191,14 +278,16 @@ function timelineProblem(
  * Compared Moment compares one or more Simple Moments; an Offset Moment
  * counts from one Simple or Compared Moment; nothing takes an Offset Moment
  * as its input. A Moment's inputs are other Moments of this Scenario, and a
- * Moment that is an input keeps a layer its users can take.
+ * Moment that is an input keeps a kind its users can take (see
+ * `kindProblem`).
  */
 function calculationProblem(
   { moments }: EditableScenario,
   id: string | null,
   { name, calculation }: MomentFields,
 ): string | null {
-  if (calculation) {
+  const kind = momentKind({ calculation: calculation ?? null });
+  if (calculation && kind !== "simple") {
     const ids = new Set(inputIds(calculation));
     if (ids.size === 0) return "Choose at least one Moment to calculate from";
     if (id !== null && ids.has(id)) {
@@ -208,29 +297,17 @@ function calculationProblem(
     if (inputs.length !== ids.size) {
       return "A Moment can be calculated only from this Scenario's Moments";
     }
-    const offsetInput = inputs.find((input) => layerOf(input) === "offset");
-    if (offsetInput) {
-      return `${offsetInput.name} is an Offset Moment, and nothing can use an Offset Moment as its input`;
+    const possible = new Set(
+      possibleInputs(moments, id, kind).map((moment) => moment.id),
+    );
+    const wrongInput = inputs.find((input) => !possible.has(input.id));
+    if (wrongInput) {
+      return momentKind(wrongInput) === "offset"
+        ? `${wrongInput.name} is an Offset Moment, and nothing can use an Offset Moment as its input`
+        : "A Compared Moment compares only Simple Moments";
     }
-    if (
-      calculation.rule !== "offset" &&
-      inputs.some((input) => layerOf(input) !== "simple")
-    ) {
-      return "A Compared Moment compares only Simple Moments";
-    }
   }
-  if (id === null) return null;
-  const layer = layerOf({ calculation: calculation ?? null });
-  const users = moments.filter((moment) =>
-    inputIds(moment.calculation).includes(id),
-  );
-  if (layer !== "simple" && users.some((u) => layerOf(u) === "compared")) {
-    return `${name} is compared by a Compared Moment, so it stays a Simple Moment`;
-  }
-  if (layer === "offset" && users.some((u) => layerOf(u) === "offset")) {
-    return `${name} is the input of an Offset Moment, so it can't be an Offset Moment itself`;
-  }
-  return null;
+  return kindProblem(moments, id, name, kind);
 }
 
 /** A Moment with these fields, keeping what it is to its Scenario (`kept`). */
@@ -353,7 +430,7 @@ export function deleteStream(
  */
 export function momentForTypedYear(
   { name, color }: Pick<StreamEdit, "name" | "color">,
-  side: "start" | "stop",
+  side: Side,
   year: number,
   id: string,
 ): EditableMoment {
@@ -378,26 +455,22 @@ function toStream(
   edit: StreamEdit,
   newMomentId: () => string,
 ): { stream: EditableStream; moments: EditableMoment[] } {
-  const stored = scenario.streams.find((s) => s.id === edit.id);
   const moments: EditableMoment[] = [];
-  const newMoment = (side: "start" | "stop", year: number) => {
+  const newMoment = (side: Side, year: number) => {
     const moment = momentForTypedYear(edit, side, year, newMomentId());
     moments.push(moment);
     return moment;
   };
-  const endpoint = (side: "start" | "stop"): Anchor | Length => {
+  const endpoint = (side: Side): Anchor | Length => {
     const choice = edit[side];
     if (choice.kind === "length") return choice;
     const momentId =
       choice.kind === "moment"
         ? choice.momentId
         : newMoment(side, choice.year).id;
-    const storedEnd = stored?.[side];
     const inclusive =
       choice.inclusive ??
-      (storedEnd?.kind === "moment" && storedEnd.momentId === momentId
-        ? storedEnd.inclusive
-        : defaultInclusive(scenario, edit.id, side, momentId));
+      storedOrDefaultInclusive(scenario, edit.id, side, momentId);
     return { kind: "moment", momentId, inclusive };
   };
   const start = endpoint("start");
@@ -406,6 +479,23 @@ function toStream(
     stream: { id: edit.id, name: edit.name, start, stop },
     moments,
   };
+}
+
+/**
+ * Whether an Anchor the owner left to the default is Inclusive: the choice
+ * stored on the Stream (`streamId`, or undefined for a new one) while that
+ * side stays linked to the same Moment; otherwise the default for a new link
+ * (see `defaultInclusive`).
+ */
+export function storedOrDefaultInclusive(
+  scenario: { streams: Pick<EditableStream, "id" | "start" | "stop">[] },
+  streamId: string | undefined,
+  side: Side,
+  momentId: string,
+): boolean {
+  const stored = scenario.streams.find((s) => s.id === streamId)?.[side];
+  if (stored && isAnchoredTo(stored, momentId)) return stored.inclusive;
+  return defaultInclusive(scenario, streamId, side, momentId);
 }
 
 /**
@@ -419,7 +509,7 @@ function toStream(
 export function defaultInclusive(
   { streams }: { streams: Pick<EditableStream, "id" | "start" | "stop">[] },
   streamId: string | undefined,
-  side: "start" | "stop",
+  side: Side,
   momentId: string,
 ): boolean {
   for (const stream of streams) {
@@ -456,7 +546,7 @@ export function deleteUnusedMomentsCreatedForStreams(
 
 /**
  * Whether a Moment goes once nothing uses it: only one created for a Stream,
- * and never "Now", "Last Person dies" or a death Moment.
+ * and never "Now", "Last Person dies" or a Death Moment.
  */
 function isDeletedWhenUnused(moment: EditableMoment): boolean {
   return moment.createdForStream && !moment.timeline && !moment.deathOf;
@@ -501,7 +591,7 @@ export function usesOfMoment(
  * Deletes a Moment nothing uses. Refused when a Stream is anchored to it or
  * it is an input of a Calculated Moment: the Refusal lists every one, so the
  * owner can change them first. Refused too for "Now" and "Last Person dies",
- * which the timeline needs, and for a death Moment, which goes only with its
+ * which the Timeline needs, and for a Death Moment, which goes only with its
  * Person (see `removePerson`). Deleting a Calculated Moment also deletes the
  * Moments created for a Stream that it leaves unused (see
  * `deleteUnusedMomentsCreatedForStreams`). Deleting a Moment the Scenario
@@ -525,14 +615,14 @@ export function deleteMoment(
   }
   if (moment.deathOf) {
     return new Refusal(
-      `${moment.name} is a Person's death Moment, so it goes only when its Person is removed`,
+      `${moment.name} is a Person's Death Moment, so it goes only when its Person is removed`,
     );
   }
-  const reasons = describeUses(usesOfMoment(scenario, id));
-  if (reasons.length > 0) {
+  const usedBy = describeUses(usesOfMoment(scenario, id));
+  if (usedBy.length > 0) {
     return new Refusal(
       `${moment.name} is in use, so it can't be deleted. Change what uses it first`,
-      reasons,
+      usedBy,
     );
   }
   return deleteUnusedMomentsCreatedForStreams({
@@ -551,7 +641,7 @@ function describeUses({ streams, calculatedMoments }: MomentUses): string[] {
 
 /**
  * A Person being added: their id, their name, and the Year and palette color
- * of their death Moment.
+ * of their Death Moment.
  */
 export interface NewPerson {
   personId: string;
@@ -561,9 +651,9 @@ export interface NewPerson {
 }
 
 /**
- * Adds a Person's death Moment ("Alice dies"), a Simple Moment with the id
+ * Adds a Person's Death Moment ("Alice dies"), a Simple Moment with the id
  * the caller chose for it, and makes it a source of "Last Person dies", so
- * the timeline runs through the latest death.
+ * the Timeline runs through the latest death.
  */
 export function addPerson(
   scenario: EditableScenario,
@@ -589,10 +679,10 @@ export function addPerson(
 }
 
 /**
- * Removes a Person's death Moment, and with it its place in "Last Person
- * dies". Refused for the last Person, since the timeline runs through a
+ * Removes a Person's Death Moment, and with it its place in "Last Person
+ * dies". Refused for the last Person, since the Timeline runs through a
  * death, and when anything other than "Last Person dies" uses the death
- * Moment: the Refusal lists what does. A Person without a death Moment
+ * Moment: the Refusal lists what does. A Person without a Death Moment
  * changes nothing.
  */
 export function removePerson(
@@ -607,16 +697,16 @@ export function removePerson(
     );
   }
   const { streams, calculatedMoments } = usesOfMoment(scenario, death.id);
-  const reasons = describeUses({
+  const usedBy = describeUses({
     streams,
     calculatedMoments: calculatedMoments.filter(
       (m) => m.timeline !== "lastPersonDies",
     ),
   });
-  if (reasons.length > 0) {
+  if (usedBy.length > 0) {
     return new Refusal(
       `${death.name} is in use, so its Person can't be removed. Change what uses it first`,
-      reasons,
+      usedBy,
     );
   }
   return {
@@ -648,8 +738,11 @@ function withLastPersonDies(
   );
 }
 
-function isAnchoredTo(end: Anchor | Length, id: string) {
-  return end.kind === "moment" && end.momentId === id;
+function isAnchoredTo(
+  endpoint: Anchor | Length,
+  id: string,
+): endpoint is Anchor {
+  return endpoint.kind === "moment" && endpoint.momentId === id;
 }
 
 /**
