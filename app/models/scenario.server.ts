@@ -204,7 +204,7 @@ const ROLLBACK = Symbol("not found: roll back");
  * Thrown when a Stream write breaks the rules every Stream must meet (see
  * `streamProblems`). Callers are expected to check first, so this is a bug.
  */
-export class InvalidStreamError extends Error {}
+export class StreamRuleError extends Error {}
 
 /**
  * Adds a Stream to a Scenario. Refused as not found when a Moment it's
@@ -260,7 +260,7 @@ export function deleteStream(
 
 function assertValidStream(fields: StreamFields) {
   const problems = Object.values(streamProblems(fields));
-  if (problems.length > 0) throw new InvalidStreamError(problems.join(". "));
+  if (problems.length > 0) throw new StreamRuleError(problems.join(". "));
 }
 
 /** Whether every Moment the Stream is anchored to is in this Scenario. */
@@ -735,7 +735,7 @@ function toEditableStream(stream: Stream): EditableStream {
 }
 
 // A start or stop that can't be resolved: the projection reports a missing
-// Moment as an Invalid Stream, which is what a stored start or stop with a
+// Moment as an Empty Stream, which is what a stored start or stop with a
 // missing value should be.
 const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
 

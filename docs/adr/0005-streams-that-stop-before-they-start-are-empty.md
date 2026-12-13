@@ -6,8 +6,6 @@ status: accepted
 
 When a Stream's stop resolves to a Year before its start, the Stream adds nothing to the Balance and isn't flagged. Users set this up on purpose: a survivor benefit that starts after Bob dies and stops through Alice dies should pay nothing if Alice dies first, and Streams between two deaths in the same Year should simply vanish. We accept that a Moment moved by mistake is no longer flagged.
 
-The code still marks these as Invalid Streams; it will follow.
-
 ## Examples
 
 - "When Bob dies, Alice gets his benefit instead of her own." The Survivor Benefit starts after "Bob dies" and runs through "Alice dies". If Alice dies first, it's empty, which is right: she never receives it ([use case 17 in #28](https://github.com/natomato/money-minder/issues/28)).

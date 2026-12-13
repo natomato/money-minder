@@ -40,7 +40,6 @@ test("a Stream anchored to Years contributes its amount in every Year it covers"
   expect(projection.streams[0]).toMatchObject({
     firstYear: 2031,
     lastYear: 2033,
-    isInvalid: false,
     yearlyAmounts: [0, 100, 100, 100, 0],
   });
 });
@@ -112,7 +111,7 @@ test("a Length at the start counts back from the stop", () => {
   });
 });
 
-test("a Stream whose stop is before its start is an Invalid Stream contributing nothing", () => {
+test("a Stream whose stop is before its start is an Empty Stream: it adds nothing, has no span and isn't flagged", () => {
   const projection = projectScenario(
     scenario({
       moments: [{ id: "dies", year: 2031 }],
@@ -128,12 +127,13 @@ test("a Stream whose stop is before its start is an Invalid Stream contributing 
   expect(projection.streams[0]).toMatchObject({
     firstYear: 2033,
     lastYear: 2031,
-    isInvalid: true,
+    spanInTimeline: null,
     yearlyAmounts: [0, 0, 0, 0, 0],
   });
+  expect(projection.yearly.map((y) => y.balance)).toEqual([0, 0, 0, 0, 0]);
 });
 
-test("a Stream anchored to a missing Moment is an Invalid Stream, not an error", () => {
+test("a Stream anchored to a missing Moment is an Empty Stream, not an error", () => {
   const projection = projectScenario(
     scenario({
       streams: [
@@ -148,7 +148,7 @@ test("a Stream anchored to a missing Moment is an Invalid Stream, not an error",
   expect(projection.streams[0]).toMatchObject({
     firstYear: null,
     lastYear: null,
-    isInvalid: true,
+    spanInTimeline: null,
     yearlyAmounts: [0, 0, 0, 0, 0],
   });
 });
@@ -244,25 +244,9 @@ test("a Stream entirely outside the timeline contributes nothing and has no span
   );
 
   expect(projection.streams[0]).toMatchObject({
-    isInvalid: false,
     yearlyAmounts: [0, 0, 0, 0, 0],
     spanInTimeline: null,
   });
-});
-
-test("an Invalid Stream has no span in the timeline", () => {
-  const projection = projectScenario(
-    scenario({
-      streams: [
-        income({
-          start: { kind: "year", year: 2033 },
-          stop: { kind: "year", year: 2031 },
-        }),
-      ],
-    }),
-  );
-
-  expect(projection.streams[0].spanInTimeline).toBeNull();
 });
 
 test("a Scenario with no Streams has a flat Balance equal to the Starting Balance", () => {
@@ -273,7 +257,7 @@ test("a Scenario with no Streams has a flat Balance equal to the Starting Balanc
   ]);
 });
 
-test("a Stream with a Length for both its start and stop is an Invalid Stream", () => {
+test("a Stream with a Length for both its start and stop is an Empty Stream", () => {
   const projection = projectScenario(
     scenario({
       streams: [
@@ -286,12 +270,12 @@ test("a Stream with a Length for both its start and stop is an Invalid Stream", 
   );
 
   expect(projection.streams[0]).toMatchObject({
-    isInvalid: true,
+    spanInTimeline: null,
     yearlyAmounts: [0, 0, 0, 0, 0],
   });
 });
 
-test("a Stream with a Length below 1 is an Invalid Stream", () => {
+test("a Stream with a Length below 1 is an Empty Stream", () => {
   const projection = projectScenario(
     scenario({
       streams: [
@@ -304,7 +288,7 @@ test("a Stream with a Length below 1 is an Invalid Stream", () => {
   );
 
   expect(projection.streams[0]).toMatchObject({
-    isInvalid: true,
+    spanInTimeline: null,
     yearlyAmounts: [0, 0, 0, 0, 0],
   });
 });
@@ -402,7 +386,7 @@ describe("Calculated Moments", () => {
     });
   });
 
-  test("a Calculated Moment with no fixed source has no Year, and Streams anchored to it are Invalid Streams", () => {
+  test("a Calculated Moment with no fixed source has no Year, and Streams anchored to it are Empty Streams", () => {
     const projection = projectScenario(
       scenario({
         moments: [
@@ -420,8 +404,112 @@ describe("Calculated Moments", () => {
       { id: "nested", year: null },
     ]);
     expect(projection.streams[0]).toMatchObject({
-      isInvalid: true,
+      spanInTimeline: null,
       yearlyAmounts: [0, 0, 0, 0, 0],
     });
+  });
+});
+
+describe("Empty Streams", () => {
+  test("the Survivor Benefit is an Empty Stream when the survivor dies first (use case 17)", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          { id: "alice-dies", year: 2031 },
+          { id: "bob-dies", year: 2033 },
+          {
+            id: "first-dies",
+            rule: "earliest",
+            sourceIds: ["alice-dies", "bob-dies"],
+          },
+        ],
+        streams: [
+          income({
+            id: "alice-social-security",
+            amountPerYear: 100,
+            start: { kind: "year", year: 2030 },
+            stop: { kind: "moment", momentId: "first-dies" },
+          }),
+          income({
+            id: "bob-social-security",
+            amountPerYear: 200,
+            start: { kind: "year", year: 2030 },
+            stop: { kind: "moment", momentId: "bob-dies" },
+          }),
+          income({
+            id: "alice-survivor-benefit",
+            amountPerYear: 200,
+            start: { kind: "moment", momentId: "bob-dies" },
+            stop: { kind: "moment", momentId: "alice-dies" },
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[2]).toMatchObject({
+      spanInTimeline: null,
+      yearlyAmounts: [0, 0, 0, 0, 0],
+    });
+    expect(projection.yearly.map((y) => y.balance)).toEqual([
+      300, 600, 800, 1000, 1000,
+    ]);
+  });
+
+  test("when both Persons die in the same Year, the Streams between the two deaths are Empty Streams and no Year counts twice (use case 22)", () => {
+    const projection = projectScenario(
+      scenario({
+        startingBalance: 1000,
+        moments: [
+          { id: "alice-dies", year: 2032 },
+          { id: "bob-dies", year: 2032 },
+          {
+            id: "first-dies",
+            rule: "earliest",
+            sourceIds: ["alice-dies", "bob-dies"],
+          },
+          {
+            id: "last-dies",
+            rule: "latest",
+            sourceIds: ["alice-dies", "bob-dies"],
+          },
+          // The Year after "First Person dies": Solo living and the Survivor
+          // Benefit start after it.
+          { id: "after-first-dies", year: 2033 },
+        ],
+        streams: [
+          income({
+            id: "together",
+            direction: "expense",
+            amountPerYear: 100,
+            start: { kind: "year", year: 2030 },
+            stop: { kind: "moment", momentId: "first-dies" },
+          }),
+          income({
+            id: "solo-living",
+            direction: "expense",
+            amountPerYear: 60,
+            start: { kind: "moment", momentId: "after-first-dies" },
+            stop: { kind: "moment", momentId: "last-dies" },
+          }),
+          income({
+            id: "alice-survivor-benefit",
+            amountPerYear: 50,
+            start: { kind: "moment", momentId: "after-first-dies" },
+            stop: { kind: "moment", momentId: "alice-dies" },
+          }),
+        ],
+      }),
+    );
+
+    const [, soloLiving, survivorBenefit] = projection.streams;
+    for (const emptyStream of [soloLiving, survivorBenefit]) {
+      expect(emptyStream).toMatchObject({
+        spanInTimeline: null,
+        yearlyAmounts: [0, 0, 0, 0, 0],
+      });
+    }
+    expect(projection.yearly.map((y) => y.balance)).toEqual([
+      900, 800, 700, 700, 700,
+    ]);
   });
 });

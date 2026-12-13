@@ -172,7 +172,7 @@ export function usesOfMoment(
  * Deletes a Moment without moving anything on the Chart:
  * - every Stream end anchored to it becomes a Year Anchor at the Moment's
  *   Year, or at the Scenario's first Year for a Moment with no Year (its
- *   Streams are Invalid Streams, so there is nothing to keep in place);
+ *   Streams are Empty Streams, so there is nothing to keep in place);
  * - it is removed from the sources of every Calculated Moment, and one left
  *   with no source becomes a Moment with a fixed Year at the Year it had.
  * Deleting a Moment the Scenario doesn't have changes nothing.
@@ -221,7 +221,7 @@ function isAnchoredTo(end: Anchor | Length, id: string) {
 /**
  * A Moment as the projection resolves it. One with neither a Year nor a
  * calculation can't be resolved: as a Calculated Moment with no sources it
- * has no Year, and Streams anchored to it are Invalid Streams.
+ * has no Year, and Streams anchored to it are Empty Streams.
  */
 export function toMomentInput({
   id,
