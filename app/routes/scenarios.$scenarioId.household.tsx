@@ -70,7 +70,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       deathYear: formData.get("personDeathYear"),
     });
     if (!person.ok) return data({ errors: person.errors }, { status: 400 });
-    orNotFound(await addPerson(viewer, scenarioId, person.value));
+    const added = orNotFound(await addPerson(viewer, scenarioId, person.value));
+    // A Death Moment that would put "Last Person dies" before "Now".
+    if (added.value instanceof Refusal) {
+      return data(
+        { errors: { deathYear: added.value.message } },
+        { status: 400 },
+      );
+    }
     return data({ errors: undefined });
   }
 

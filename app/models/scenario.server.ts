@@ -587,17 +587,33 @@ const TIMELINE_COLOR: PaletteColor = "DEFAULT";
  * Creates a Scenario with its Household, owned by the user creating it. Its
  * timeline runs at "Now", in the Year `now`, through "Last Person dies",
  * the latest of the People's Death Moments. A Scenario has at least one
- * Person.
+ * Person. Refused, creating nothing, when every Person dies before "Now"
+ * (see `addPeople` in the edit module).
  */
-export function createScenario(
+export async function createScenario(
   ownerId: User["id"],
   details: ScenarioDetails,
   people: NewPersonDetails[],
   now: number = new Date().getFullYear(),
-) {
+): Promise<{ id: Scenario["id"] } | Refusal> {
   if (people.length === 0) {
     throw new Error("A Scenario has at least one Person");
   }
+  try {
+    return await createScenarioOrThrow(ownerId, details, people, now);
+  } catch (error) {
+    if (error instanceof Refusal) return error;
+    throw error;
+  }
+}
+
+/** `createScenario`, throwing its Refusal so the transaction rolls back. */
+function createScenarioOrThrow(
+  ownerId: User["id"],
+  details: ScenarioDetails,
+  people: NewPersonDetails[],
+  now: number,
+) {
   return prisma.$transaction(async (tx) => {
     const { id } = await tx.scenario.create({
       data: { ...details, ownerId },
@@ -621,33 +637,41 @@ export function createScenario(
         },
       ],
     });
-    for (const person of people) {
-      const added = await addPersonAndDeathMoment(tx, id, person);
-      if (added instanceof Refusal) throw added;
-    }
+    const added = await addPeopleWithDeathMoments(tx, id, people);
+    if (added instanceof Refusal) throw added;
     return { id };
   });
 }
 
 /**
- * Adds a Person and their Death Moment, which joins "Last Person dies" (see
- * `addPerson` in the edit module).
+ * Adds People, in order, each with a Death Moment that joins "Last Person
+ * dies". Returns the edit's Refusal when "Last Person dies" would come before
+ * "Now" (see `addPeople` in the edit module); the caller rolls back the
+ * People it created.
  */
-async function addPersonAndDeathMoment(
+async function addPeopleWithDeathMoments(
   tx: Prisma.TransactionClient,
   scenarioId: Scenario["id"],
-  { deathYear, ...person }: NewPersonDetails,
+  people: NewPersonDetails[],
 ) {
-  const { id: personId } = await tx.person.create({
-    data: { ...person, scenarioId },
-    select: { id: true },
-  });
+  const added: Parameters<typeof edits.addPeople>[1] = [];
+  for (const { deathYear, ...person } of people) {
+    const { id: personId } = await tx.person.create({
+      data: { ...person, scenarioId },
+      select: { id: true },
+    });
+    added.push({
+      person: {
+        personId,
+        name: person.name,
+        color: TIMELINE_COLOR,
+        year: deathYear,
+      },
+      momentId: randomUUID(),
+    });
+  }
   return editScenario(tx, scenarioId, (scenario) =>
-    edits.addPerson(
-      scenario,
-      { personId, name: person.name, color: TIMELINE_COLOR, year: deathYear },
-      randomUUID(),
-    ),
+    edits.addPeople(scenario, added),
   );
 }
 
@@ -773,7 +797,7 @@ export function changeScenarioDetails(
 /**
  * Adds a Person to a Scenario's Household, with a Death Moment in
  * `deathYear` that joins "Last Person dies" (see `addPerson` in the edit
- * module).
+ * module). Refused when "Last Person dies" would come before "Now".
  */
 export function addPerson(
   viewer: Viewer,
@@ -781,7 +805,7 @@ export function addPerson(
   person: NewPersonDetails,
 ) {
   return changeScenario(viewer, scenarioId, (tx) =>
-    addPersonAndDeathMoment(tx, scenarioId, person),
+    addPeopleWithDeathMoments(tx, scenarioId, [person]),
   );
 }
 

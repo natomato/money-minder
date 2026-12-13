@@ -11,6 +11,7 @@ import type {
   MomentInput,
   Side,
 } from "~/scenario/projection";
+import { resolveMoments } from "~/scenario/projection";
 
 /** How a Compared Moment gets its Year: the earliest or latest of Simple Moments. */
 export interface Comparison {
@@ -176,12 +177,52 @@ export function updateMoment(
     timelineProblem(scenario, id, fields) ??
     calculationProblem(scenario, id, fields);
   if (problem) return new Refusal(problem);
-  return deleteUnusedMomentsCreatedForStreams({
-    ...scenario,
-    moments: scenario.moments.map((moment) =>
-      moment.id === id ? toEditableMoment(id, fields, moment) : moment,
-    ),
-  });
+  return keepingTimeline(
+    scenario,
+    deleteUnusedMomentsCreatedForStreams({
+      ...scenario,
+      moments: scenario.moments.map((moment) =>
+        moment.id === id ? toEditableMoment(id, fields, moment) : moment,
+      ),
+    }),
+  );
+}
+
+/**
+ * The Scenario after an edit, unless the edit puts "Last Person dies"
+ * before "Now", leaving the Timeline no Years: then a Refusal saying so. An
+ * edit to a Scenario already in that state is refused only if it moves the
+ * two further apart, so the owner can still put it right.
+ */
+function keepingTimeline(
+  before: EditableScenario,
+  after: EditableScenario,
+): EditResult {
+  const was = timelineYears(before);
+  const is = timelineYears(after);
+  const overshoot = ({ now, lastPersonDies }: typeof is) =>
+    now === null || lastPersonDies === null
+      ? 0
+      : Math.max(0, now - lastPersonDies);
+  if (overshoot(is) <= overshoot(was)) return after;
+  return new Refusal(
+    `"Last Person dies" (${is.lastPersonDies}) can't come before "Now" (${is.now}): the timeline runs at "Now" through "Last Person dies"`,
+  );
+}
+
+/** The resolved Years of "Now" and "Last Person dies", null for one with none. */
+function timelineYears({ moments }: EditableScenario): {
+  now: number | null;
+  lastPersonDies: number | null;
+} {
+  const years = new Map(
+    resolveMoments(moments.map(toMomentInput)).map((m) => [m.id, m.year]),
+  );
+  const yearOf = (role: TimelineRole) => {
+    const moment = moments.find((m) => m.timeline === role);
+    return moment ? (years.get(moment.id) ?? null) : null;
+  };
+  return { now: yearOf("now"), lastPersonDies: yearOf("lastPersonDies") };
 }
 
 /**
@@ -692,29 +733,49 @@ export interface NewPerson {
 /**
  * Adds a Person's Death Moment ("Alice dies"), a Simple Moment with the id
  * the caller chose for it, and makes it a source of "Last Person dies", so
- * the Timeline runs through the latest death.
+ * the Timeline runs through the latest death (see `addPeople`).
  */
 export function addPerson(
   scenario: EditableScenario,
-  { personId, name, color, year }: NewPerson,
+  person: NewPerson,
   momentId: string,
 ): EditResult {
-  const death: EditableMoment = {
-    id: momentId,
-    name: `${name} dies`,
-    color,
-    year,
-    calculation: null,
-    createdForStream: false,
-    deathOf: personId,
-  };
-  return {
+  return addPeople(scenario, [{ person, momentId }]);
+}
+
+/**
+ * Adds several People's Death Moments at once, as a new Household does (see
+ * `addPerson`). Refused when "Last Person dies" would come before "Now",
+ * which only the whole Household decides.
+ */
+export function addPeople(
+  scenario: EditableScenario,
+  people: { person: NewPerson; momentId: string }[],
+): EditResult {
+  const deaths = people.map(
+    ({
+      person: { personId, name, color, year },
+      momentId,
+    }): EditableMoment => ({
+      id: momentId,
+      name: `${name} dies`,
+      color,
+      year,
+      calculation: null,
+      createdForStream: false,
+      deathOf: personId,
+    }),
+  );
+  return keepingTimeline(scenario, {
     ...scenario,
     moments: [
-      ...withLastPersonDies(scenario.moments, (ids) => [...ids, momentId]),
-      death,
+      ...withLastPersonDies(scenario.moments, (ids) => [
+        ...ids,
+        ...deaths.map((death) => death.id),
+      ]),
+      ...deaths,
     ],
-  };
+  });
 }
 
 /**
@@ -748,13 +809,13 @@ export function removePerson(
       usedBy,
     );
   }
-  return {
+  return keepingTimeline(scenario, {
     ...scenario,
     moments: withLastPersonDies(
       scenario.moments.filter((m) => m.id !== death.id),
       (ids) => ids.filter((id) => id !== death.id),
     ),
-  };
+  });
 }
 
 /** The Moments with the sources of "Last Person dies" changed by `change`. */

@@ -6,6 +6,7 @@ import type {
 } from "./edits";
 import {
   addMoment,
+  addPeople,
   addPerson,
   addStream,
   deletedMoments,
@@ -932,6 +933,52 @@ describe('the timeline: "Now", the Death Moments and "Last Person dies"', () => 
     );
   });
 
+  test('moving "Now" after "Last Person dies" is refused, since the timeline would have no Years', () => {
+    expect(
+      updateMoment(household, "now", {
+        name: "Now",
+        color: "blue",
+        year: 2051,
+      }),
+    ).toEqual(
+      new Refusal(
+        '"Last Person dies" (2050) can\'t come before "Now" (2051): the timeline runs at "Now" through "Last Person dies"',
+      ),
+    );
+  });
+
+  test('moving the last Death Moment before "Now" is refused', () => {
+    const bobAlone = removePerson(household, "alice");
+    if (bobAlone instanceof Refusal) throw bobAlone;
+
+    expect(
+      updateMoment(bobAlone, "bob-dies", {
+        name: "Bob dies",
+        color: "blue",
+        year: 2025,
+      }),
+    ).toEqual(
+      new Refusal(
+        '"Last Person dies" (2025) can\'t come before "Now" (2030): the timeline runs at "Now" through "Last Person dies"',
+      ),
+    );
+  });
+
+  test('removing the Person who dies last is refused when the others die before "Now"', () => {
+    const aliceDiesEarly = updateMoment(household, "alice-dies", {
+      name: "Alice dies",
+      color: "blue",
+      year: 2025,
+    });
+    if (aliceDiesEarly instanceof Refusal) throw aliceDiesEarly;
+
+    expect(removePerson(aliceDiesEarly, "bob")).toEqual(
+      new Refusal(
+        '"Last Person dies" (2025) can\'t come before "Now" (2030): the timeline runs at "Now" through "Last Person dies"',
+      ),
+    );
+  });
+
   test('"Now" can\'t be deleted', () => {
     expect(deleteMoment(household, "now")).toEqual(
       new Refusal(
@@ -1102,6 +1149,38 @@ describe('the timeline: "Now", the Death Moments and "Last Person dies"', () => 
         ["Stream: Alice's pension", "Calculated Moment: First Person dies"],
       ),
     );
+  });
+
+  test('a new Household is refused when every Person dies before "Now", but not when one dies at or after it', () => {
+    const noPeople = scenario({
+      moments: [
+        now,
+        {
+          ...lastPersonDies,
+          calculation: { rule: "latest", sourceIds: [] },
+        },
+      ],
+    });
+    const alice = { personId: "alice", name: "Alice", color: "blue" };
+    const bob = { personId: "bob", name: "Bob", color: "blue" };
+
+    expect(
+      addPeople(noPeople, [
+        { person: { ...alice, year: 2025 }, momentId: "alice-dies" },
+        { person: { ...bob, year: 2028 }, momentId: "bob-dies" },
+      ]),
+    ).toEqual(
+      new Refusal(
+        '"Last Person dies" (2028) can\'t come before "Now" (2030): the timeline runs at "Now" through "Last Person dies"',
+      ),
+    );
+    // Alice dying before "Now" is fine while Bob dies after it.
+    expect(
+      addPeople(noPeople, [
+        { person: { ...alice, year: 2025 }, momentId: "alice-dies" },
+        { person: { ...bob, year: 2050 }, momentId: "bob-dies" },
+      ]),
+    ).not.toBeInstanceOf(Refusal);
   });
 
   test("removing the last Person is refused", () => {
