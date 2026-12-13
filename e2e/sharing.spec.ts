@@ -113,6 +113,30 @@ test.describe("sharing a Scenario", () => {
   }
 
   for (const visitor of VISITORS) {
+    test(`${visitor} sees a shared Scenario's Household read-only`, async ({
+      browser,
+    }) => {
+      await setSharing(await ownerPage(browser), true);
+      const page = await visitorPage(browser, visitor);
+
+      await page.goto(`/scenarios/${scenarioId}`);
+      await expect(
+        page.getByRole("heading", { name: "Retire Early" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Edit Household" }),
+      ).toHaveCount(0);
+
+      await page.goto(`/scenarios/${scenarioId}/household`);
+      const household = page.locator("#household");
+      await expect(household).toContainText("Timeline: 2024 to 2030");
+      await expect(household).toContainText("Starting Balance: $1,000");
+      await expect(household.getByRole("textbox")).toHaveCount(0);
+      await expect(household.getByRole("button")).toHaveCount(0);
+    });
+  }
+
+  for (const visitor of VISITORS) {
     test(`${visitor} cannot change a shared Scenario or its sharing: the change is refused as not found`, async ({
       browser,
       baseURL,

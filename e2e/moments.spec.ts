@@ -104,7 +104,16 @@ test.describe("Moments panel", () => {
 
     await row.getByLabel("Name").fill("Alice stops work");
     await row.getByLabel("Color").selectOption("GREEN");
+    // Saving posts through a fetcher with no navigation; reloading before its
+    // response lands could read the Moment from before the save.
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.includes("/moments") &&
+        response.ok(),
+    );
     await row.getByRole("button", { name: "Save" }).click();
+    await saved;
 
     await page.reload();
     const renamed = momentRow(page, "Alice stops work");

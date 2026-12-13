@@ -76,11 +76,6 @@ export function validateEmail(email: unknown): email is string {
 }
 
 function shortNumbers(num: number): string {
-  // Validate input
-  if (num < -90000000 || num > 90000000) {
-    throw new Error("Number must be between -90 million and 90 million");
-  }
-
   // Handle zero separately to avoid -0
   if (num === 0) return "0";
 
