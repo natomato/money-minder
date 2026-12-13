@@ -2,10 +2,16 @@
 // Moments, Streams) into what happens in each Year. Pure: no database, no UI.
 // Vocabulary follows GLOSSARY.md.
 
-/** What fixes the Year a Stream starts or stops: a Moment. */
+/**
+ * What fixes the Year a Stream starts or stops: a Moment, plus whether the
+ * Stream covers the Moment's Year. An Inclusive start is at the Moment and an
+ * Inclusive stop runs through it; an Exclusive start is after the Moment and
+ * an Exclusive stop runs until it.
+ */
 export interface Anchor {
   kind: "moment";
   momentId: string;
+  inclusive: boolean;
 }
 
 /** How many Years a Stream lasts, counting its first Year; replaces the start or the stop Anchor. */
@@ -203,28 +209,36 @@ function clipToTimeline(
   return firstYear <= lastYear ? { firstYear, lastYear } : null;
 }
 
-/** The Years a Stream's start and stop resolve to, or null if either can't be. */
+/**
+ * The Years a Stream's start and stop resolve to, or null if either can't be.
+ * An Exclusive start resolves to the Year after its Moment's, an Exclusive
+ * stop to the Year before. A Length counts from the other Endpoint's resolved
+ * Year, including it.
+ */
 function resolveYears(
   { start, stop }: StreamInput,
   momentYears: Map<string, number>,
 ): YearSpan | null {
-  const anchorYear = (startOrStop: Anchor | Length): number | undefined => {
-    if (startOrStop.kind === "moment") {
-      return momentYears.get(startOrStop.momentId);
-    }
-    return undefined;
+  const anchorYear = (
+    startOrStop: Anchor | Length,
+    side: "start" | "stop",
+  ): number | undefined => {
+    if (startOrStop.kind !== "moment") return undefined;
+    const year = momentYears.get(startOrStop.momentId);
+    if (year === undefined || startOrStop.inclusive) return year;
+    return side === "start" ? year + 1 : year - 1;
   };
   if (start.kind === "length") {
-    const lastYear = anchorYear(stop);
+    const lastYear = anchorYear(stop, "stop");
     if (lastYear === undefined) return null;
     return { firstYear: lastYear - (start.years - 1), lastYear };
   }
-  const firstYear = anchorYear(start);
+  const firstYear = anchorYear(start, "start");
   if (firstYear === undefined) return null;
   if (stop.kind === "length") {
     return { firstYear, lastYear: firstYear + (stop.years - 1) };
   }
-  const lastYear = anchorYear(stop);
+  const lastYear = anchorYear(stop, "stop");
   if (lastYear === undefined) return null;
   return { firstYear, lastYear };
 }

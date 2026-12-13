@@ -6,8 +6,6 @@ status: accepted
 
 Each Endpoint set by a Moment says whether the Stream includes that Moment's Year: a start is **at** the Moment (inclusive) or **after** it (exclusive), and a stop is **through** the Moment (inclusive) or **until** it (exclusive). The choice is stored on the Stream, so when one Stream hands over to another at a shared Moment ("we keep our current house until we move into the duplex"), the handover Year counts once, without an extra Moment for each handover, and two Streams at the same Moment can differ. It matches how users talk: "until we move", "after Bob dies". The editor picks a default: the first Stream linked to a Moment is inclusive, and a later Stream on the opposite side is exclusive.
 
-The code still always includes a stop's own Year; it will follow.
-
 ## Examples
 
 - "We keep our current house, then move into the duplex." Duplex living is at "Move into duplex" (2031); Current living runs until it. 2031 counts once, as Duplex living ([use case 5 in #28](https://github.com/natomato/money-minder/issues/28)).

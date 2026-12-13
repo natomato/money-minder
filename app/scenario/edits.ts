@@ -160,17 +160,30 @@ function toEditableMoment(
 }
 
 /**
+ * An Anchor as the Stream editor sets it: a Moment, and whether it is
+ * Inclusive, unless the owner leaves that to the default (see
+ * `defaultInclusive`).
+ */
+export interface AnchorChoice {
+  kind: "moment";
+  momentId: string;
+  inclusive?: boolean;
+}
+
+/**
  * A Year typed into the Stream editor for an Endpoint. It isn't an Endpoint
  * itself: saving the Stream turns it into a Simple Moment created for the
- * Stream, and the Endpoint becomes an Anchor to that Moment.
+ * Stream, and the Endpoint becomes an Anchor to that Moment, Inclusive unless
+ * the owner chose otherwise.
  */
 export interface TypedYear {
   kind: "typedYear";
   year: number;
+  inclusive?: boolean;
 }
 
 /** What the Stream editor sets an Endpoint to: an Anchor, a Length or a typed Year. */
-export type EndpointChoice = Anchor | Length | TypedYear;
+export type EndpointChoice = AnchorChoice | Length | TypedYear;
 
 /**
  * A Stream as the owner sets it in the Stream editor. Its color is the color
@@ -186,14 +199,15 @@ export interface StreamEdit {
 
 /**
  * Adds a Stream. Each typed Year becomes a Simple Moment created for the
- * Stream (see `momentForTypedYear`), with an id from `newMomentId`.
+ * Stream (see `momentForTypedYear`), with an id from `newMomentId`. Each
+ * Anchor the owner left to the default gets it (see `defaultInclusive`).
  */
 export function addStream(
   scenario: EditableScenario,
   edit: StreamEdit,
   newMomentId: () => string,
 ): EditResult {
-  const { stream, moments } = withTypedYearsAsMoments(edit, newMomentId);
+  const { stream, moments } = toStream(scenario, edit, newMomentId);
   return {
     moments: [...scenario.moments, ...moments],
     streams: [...scenario.streams, stream],
@@ -202,7 +216,9 @@ export function addStream(
 
 /**
  * Changes a Stream's name and Endpoints. Each typed Year becomes a Simple
- * Moment created for the Stream. Moments created for a Stream that the
+ * Moment created for the Stream. An Anchor the owner left to the default
+ * keeps its choice while it stays linked to the same Moment, and gets the
+ * default (see `defaultInclusive`) when newly linked. Moments created for a Stream that the
  * change leaves unused are deleted (see
  * `deleteUnusedMomentsCreatedForStreams`). Updating a Stream the Scenario
  * doesn't have changes nothing.
@@ -213,7 +229,7 @@ export function updateStream(
   newMomentId: () => string,
 ): EditResult {
   if (!scenario.streams.some((s) => s.id === edit.id)) return scenario;
-  const { stream, moments } = withTypedYearsAsMoments(edit, newMomentId);
+  const { stream, moments } = toStream(scenario, edit, newMomentId);
   return deleteUnusedMomentsCreatedForStreams({
     moments: [...scenario.moments, ...moments],
     streams: scenario.streams.map((s) => (s.id === edit.id ? stream : s)),
@@ -257,17 +273,38 @@ export function momentForTypedYear(
   };
 }
 
-function withTypedYearsAsMoments(
+/**
+ * The Stream an edit sets, and the Moments its typed Years create. Each
+ * Anchor gets the owner's choice of Inclusive or Exclusive; failing that,
+ * the choice already stored on the Stream when it stays linked to the same
+ * Moment; failing that, the default.
+ */
+function toStream(
+  scenario: EditableScenario,
   edit: StreamEdit,
   newMomentId: () => string,
 ): { stream: EditableStream; moments: EditableMoment[] } {
+  const stored = scenario.streams.find((s) => s.id === edit.id);
   const moments: EditableMoment[] = [];
+  const newMoment = (side: "start" | "stop", year: number) => {
+    const moment = momentForTypedYear(edit, side, year, newMomentId());
+    moments.push(moment);
+    return moment;
+  };
   const endpoint = (side: "start" | "stop"): Anchor | Length => {
     const choice = edit[side];
-    if (choice.kind !== "typedYear") return choice;
-    const moment = momentForTypedYear(edit, side, choice.year, newMomentId());
-    moments.push(moment);
-    return { kind: "moment", momentId: moment.id };
+    if (choice.kind === "length") return choice;
+    const momentId =
+      choice.kind === "moment"
+        ? choice.momentId
+        : newMoment(side, choice.year).id;
+    const storedEnd = stored?.[side];
+    const inclusive =
+      choice.inclusive ??
+      (storedEnd?.kind === "moment" && storedEnd.momentId === momentId
+        ? storedEnd.inclusive
+        : defaultInclusive(scenario, edit.id, side, momentId));
+    return { kind: "moment", momentId, inclusive };
   };
   const start = endpoint("start");
   const stop = endpoint("stop");
@@ -275,6 +312,28 @@ function withTypedYearsAsMoments(
     stream: { id: edit.id, name: edit.name, start, stop },
     moments,
   };
+}
+
+/**
+ * Whether a Stream newly linked to a Moment on one side is Inclusive by
+ * default (ADR-0004). The first Stream linked to a Moment is Inclusive. A
+ * later Stream on the opposite side to the first is Exclusive, so a handover
+ * Year counts once; on the same side it is Inclusive. "First" is the first of
+ * the Scenario's other Streams, in order, anchored to the Moment, checking
+ * its start before its stop.
+ */
+export function defaultInclusive(
+  { streams }: { streams: Pick<EditableStream, "id" | "start" | "stop">[] },
+  streamId: string | undefined,
+  side: "start" | "stop",
+  momentId: string,
+): boolean {
+  for (const stream of streams) {
+    if (stream.id === streamId) continue;
+    if (isAnchoredTo(stream.start, momentId)) return side === "start";
+    if (isAnchoredTo(stream.stop, momentId)) return side === "stop";
+  }
+  return true;
 }
 
 /**
