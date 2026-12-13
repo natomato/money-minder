@@ -456,6 +456,98 @@ export function createScenario(
   });
 }
 
+/**
+ * Branches a Scenario the viewer can view (their own, or a shared one) into
+ * a new Scenario with this name: a complete copy of its timeline, Household,
+ * Moments and Streams, owned by the viewer and private. The copy keeps no
+ * reference to its source, so editing either never affects the other: its
+ * Calculated Moments and Moment Anchors refer to its own copied Moments.
+ * Returns the new Scenario's id, or not found (logged out included).
+ */
+export async function branchScenario(
+  viewer: Viewer,
+  sourceId: Scenario["id"],
+  name: Scenario["name"],
+): Promise<Loaded<{ id: Scenario["id"] }>> {
+  if (viewer === undefined) return NOT_FOUND;
+  return prisma.$transaction(async (tx) => {
+    const source = await tx.scenario.findUnique({
+      where: { id: sourceId },
+      include: SCENARIO_INCLUDE,
+    });
+    if (!source || !accessTo(source, viewer).found) return NOT_FOUND;
+
+    const branch = await tx.scenario.create({
+      data: {
+        name,
+        firstYear: source.firstYear,
+        lastYear: source.lastYear,
+        startingBalance: source.startingBalance,
+        ownerId: viewer,
+        people: { create: source.people.map(copiedFields) },
+      },
+      select: { id: true },
+    });
+
+    // Each source Moment's id becomes its copy's id.
+    const momentIds = new Map<Moment["id"], Moment["id"]>();
+    for (const moment of source.moments) {
+      const copy = await tx.moment.create({
+        data: { ...copiedFields(moment), scenarioId: branch.id },
+        select: { id: true },
+      });
+      momentIds.set(moment.id, copy.id);
+    }
+    const copyOf = (id: Moment["id"] | null) =>
+      id === null ? null : (momentIds.get(id) ?? null);
+
+    await tx.momentSource.createMany({
+      data: source.moments.flatMap((moment) =>
+        moment.sources.flatMap(({ sourceMomentId }) => {
+          const calculatedMomentId = copyOf(moment.id);
+          const copiedSourceId = copyOf(sourceMomentId);
+          return calculatedMomentId && copiedSourceId
+            ? [{ calculatedMomentId, sourceMomentId: copiedSourceId }]
+            : [];
+        }),
+      ),
+    });
+
+    await tx.stream.createMany({
+      data: source.streams.map((stream) => ({
+        ...copiedFields(stream),
+        scenarioId: branch.id,
+        startMomentId: copyOf(stream.startMomentId),
+        stopMomentId: copyOf(stream.stopMomentId),
+      })),
+    });
+
+    return found(branch, true);
+  });
+}
+
+// What a copied row gets anew in a Branch rather than from its source.
+const NOT_COPIED = [
+  "id",
+  "scenarioId",
+  "createdAt",
+  "updatedAt",
+  "sources",
+] as const;
+
+/**
+ * A row's own values, for copying into a Branch: without its id, its
+ * Scenario, its timestamps or its loaded relations. Every other column is
+ * copied, so a column added later is copied too.
+ */
+function copiedFields<T extends object>(row: T) {
+  const fields: Record<string, unknown> = {
+    ...(row as Record<string, unknown>),
+  };
+  for (const key of NOT_COPIED) delete fields[key];
+  return fields as Omit<T, (typeof NOT_COPIED)[number]>;
+}
+
 /** Renames a Scenario and changes its timeline and Starting Balance. */
 export function changeScenarioDetails(
   viewer: Viewer,

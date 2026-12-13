@@ -13,6 +13,7 @@ import invariant from "tiny-invariant";
 
 import type { ChartStreamProjection } from "~/chart/StreamsPanel";
 import { StreamsPanel } from "~/chart/StreamsPanel";
+import { BranchForm } from "~/components/branch-form";
 import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
 import type {
@@ -23,6 +24,7 @@ import { loadScenario, orNotFound } from "~/models/scenario.server";
 import type { Anchor, Length } from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
 import { getUserId } from "~/session.server";
+import { useOptionalUser } from "~/utils";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
@@ -34,6 +36,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
 export default function ChartPage() {
   const { scenario, canEdit } = useLoaderData<typeof loader>();
+  const user = useOptionalUser();
   // The Stream being edited, as the Stream editor currently shows it.
   const [draft, setDraft] = useState<StreamDraft | null>(null);
 
@@ -75,6 +78,7 @@ export default function ChartPage() {
       {canEdit ? (
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
+      {user ? <BranchForm scenarioId={scenario.id} /> : null}
       <MomentsPanel
         scenarioId={scenario.id}
         moments={scenario.moments}
