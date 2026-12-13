@@ -29,6 +29,7 @@ export async function getScenario(id: Scenario["id"]) {
   const scenario = {
     id: record.id,
     name: record.name,
+    people: record.people,
     moments: record.moments,
     ...projection,
   };
