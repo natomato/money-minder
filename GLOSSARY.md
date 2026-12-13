@@ -67,11 +67,19 @@ The amount a Stream contributes in each Year of the timeline. Always calculated 
 _Avoid_: Stream data, values
 
 **Anchor**:
-What sets an Endpoint from a Moment: the Moment, plus whether the Stream includes that Moment's Year. A start is at the Moment (includes it) or after it; a stop is through the Moment (includes it) or until it. At least one of a Stream's Endpoints is set by an Anchor.
+A Moment, plus whether it's Inclusive or Exclusive. An Anchor sets one Endpoint of a Stream, and at least one of a Stream's Endpoints is set by an Anchor.
 _Avoid_: Boundary, stream boundary, Date
 
+**Inclusive**:
+An Anchor whose Moment's Year is one of the Years the Stream covers. An Inclusive start is "at" the Moment; an Inclusive stop runs "through" it.
+_Avoid_: Closed
+
+**Exclusive**:
+An Anchor whose Moment's Year isn't one of the Years the Stream covers, so the Stream starts the Year after the Moment or stops the Year before it. An Exclusive start is "after" the Moment; an Exclusive stop runs "until" it.
+_Avoid_: Open
+
 **Endpoint**:
-The start or the stop of a Stream. Each is set either by an Anchor or by a Length counted from the other Endpoint. At most one Endpoint is set by a Length.
+The start or the stop of a Stream. Each Endpoint is set either by an Anchor or by a Length counted from the other Endpoint, and at most one by a Length.
 _Avoid_: End, boundary
 
 **Length**:
