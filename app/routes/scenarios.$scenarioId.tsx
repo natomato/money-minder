@@ -16,17 +16,17 @@ import { BalancePanel } from "~/chart/BalancePanel";
 import type { ChartStream, ChartStreamProjection } from "~/chart/StreamsPanel";
 import { StreamsPanel } from "~/chart/StreamsPanel";
 import { BranchForm } from "~/components/branch-form";
+import { deletedMomentsMessage } from "~/components/deleted-moments-message";
 import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
 import type {
   StreamDraft,
   StreamEditorContext,
 } from "~/components/stream-editor";
-import { deletedMomentsMessage } from "~/components/stream-editor";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
-import type { EndpointChoice } from "~/scenario/edits";
-import { defaultInclusive, momentForTypedYear } from "~/scenario/edits";
-import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import type { EndpointChoice, TimelineRole } from "~/scenario/edits";
+import { momentForTypedYear, storedOrDefaultInclusive } from "~/scenario/edits";
+import type { Anchor, Length, Side, StreamInput } from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
 import { getUserId } from "~/session.server";
 import { useOptionalUser } from "~/utils";
@@ -132,15 +132,15 @@ function chartStream(
     name,
     color,
     direction,
-    start: chartEnd(start),
-    stop: chartEnd(stop),
+    start: chartEndpoint(start),
+    stop: chartEndpoint(stop),
   };
 }
 
-function chartEnd(end: Anchor | Length) {
+function chartEndpoint(endpoint: Anchor | Length) {
   return {
-    kind: end.kind,
-    momentId: end.kind === "moment" ? end.momentId : null,
+    kind: endpoint.kind,
+    momentId: endpoint.kind === "moment" ? endpoint.momentId : null,
   };
 }
 
@@ -153,16 +153,15 @@ function chartEnd(end: Anchor | Length) {
 function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
   const id = draft.id ?? NEW_STREAM_ID;
   const draftMoments: LoadedScenario["moments"] = [];
-  const endpoint = (
-    side: "start" | "stop",
-    end: EndpointChoice,
-  ): Anchor | Length => {
-    if (end.kind === "length") return end;
+  const endpoint = (side: Side, choice: EndpointChoice): Anchor | Length => {
+    if (choice.kind === "length") return choice;
     const momentId =
-      end.kind === "moment" ? end.momentId : typedYearMoment(side, end.year).id;
+      choice.kind === "moment"
+        ? choice.momentId
+        : typedYearMoment(side, choice.year).id;
     const inclusive =
-      end.inclusive ??
-      defaultInclusive(
+      choice.inclusive ??
+      storedOrDefaultInclusive(
         { streams: scenario.streams.map(({ stream }) => stream) },
         draft.id,
         side,
@@ -170,7 +169,7 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
       );
     return { kind: "moment", momentId, inclusive };
   };
-  const typedYearMoment = (side: "start" | "stop", year: number) => {
+  const typedYearMoment = (side: Side, year: number) => {
     const moment = momentForTypedYear(
       draft,
       side,
@@ -185,16 +184,16 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
     });
     return moment;
   };
-  const ends = {
+  const endpoints = {
     start: endpoint("start", draft.start),
     stop: endpoint("stop", draft.stop),
   };
   const moments = [...scenario.moments, ...draftMoments];
   const previewed = {
     ...draft,
-    ...ends,
+    ...endpoints,
     id,
-    chart: chartStream({ ...draft, id }, { ...draft, ...ends }),
+    chart: chartStream({ ...draft, id }, { ...draft, ...endpoints }),
   };
   const stored = scenario.streams.map(({ stream }) => ({
     ...stream,
@@ -230,7 +229,7 @@ const NEW_STREAM_ID = "new";
 
 function timelineMomentId(
   moments: LoadedScenario["moments"],
-  timeline: "now" | "lastPersonDies",
+  timeline: TimelineRole,
 ) {
   return moments.find((moment) => moment.timeline === timeline)?.id ?? "";
 }

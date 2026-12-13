@@ -4,13 +4,13 @@
 // A Calculated Moment is drawn as an open circle and shows its Year
 // read-only with its kind as text ("earliest of Alice dies, Bob dies",
 // "2 Years before Last Person dies"). "Now", "Last Person dies" and the
-// death Moments, which the timeline needs, have no Delete: a death Moment
+// Death Moments, which the timeline needs, have no Delete: a Death Moment
 // goes with its Person.
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
+import { deletedMomentsMessage } from "~/components/deleted-moments-message";
 import { MomentMarker } from "~/components/moment-marker";
-import { deletedMomentsMessage } from "~/components/stream-editor";
 import type {
   MomentCalculation,
   ScenarioMoment,
@@ -20,7 +20,13 @@ import type {
   action as momentsAction,
   MomentErrors,
 } from "~/routes/scenarios.$scenarioId.moments";
-import { inputIds, layerOf } from "~/scenario/edits";
+import type { MomentKind } from "~/scenario/edits";
+import {
+  allowedKinds,
+  inputIds,
+  momentKind,
+  possibleInputs,
+} from "~/scenario/edits";
 import { MAX_OFFSET_YEARS } from "~/scenario/form-numbers";
 import { PALETTE_COLORS } from "~/utils/palette";
 
@@ -84,7 +90,7 @@ export function MomentsPanel({
                     className="size-3"
                   />
                   <span>{moment.name}</span>
-                  {moment.calculation ? (
+                  {momentKind(moment) !== "simple" ? (
                     <CalculatedYear moment={moment} moments={sorted} />
                   ) : (
                     <span className="text-slate-500">{moment.year}</span>
@@ -186,7 +192,7 @@ function MomentEditor({
         <input type="hidden" name="intent" value="update" />
         <input type="hidden" name="momentId" value={moment.id} />
         <MomentMarker moment={moment} aria-hidden className="size-3" />
-        {calculation ? (
+        {momentKind(moment) !== "simple" ? (
           <CalculatedYear moment={moment} moments={moments} />
         ) : null}
         <MomentInputs moment={moment} moments={moments} errors={errors} />
@@ -213,7 +219,7 @@ function MomentEditor({
   );
 }
 
-/** Whether the timeline needs this Moment: "Now", "Last Person dies" or a death Moment. */
+/** Whether the timeline needs this Moment: "Now", "Last Person dies" or a Death Moment. */
 function isTimelineMoment(moment: ScenarioMoment) {
   return moment.timeline !== null || moment.deathOf !== null;
 }
@@ -263,15 +269,25 @@ function AddMoment({
   );
 }
 
-type Rule = "fixed" | "earliest" | "latest" | "offset";
+/** The Rule select's choice: a Simple Moment, or how a Calculated Moment gets its Year. */
+type Rule = "simple" | MomentCalculation["rule"];
+
+/** The kind of Moment each Rule makes. */
+const KIND_OF_RULE: Record<Rule, MomentKind> = {
+  simple: "simple",
+  earliest: "compared",
+  latest: "compared",
+  offset: "offset",
+};
 
 /**
  * Name, color and rule inputs, filled from a Moment when editing one. A
- * Simple Moment ("fixed Year") gets a Year input; a Compared Moment
+ * Simple Moment ("Simple, in a Year") gets a Year input; a Compared Moment
  * ("earliest of", "latest of") a choice of Simple Moments; an Offset Moment
  * ("Years before or after") a number of Years, before or after, and one
- * Simple or Compared Moment. Rules the Moment's own users forbid are
- * disabled (ADR-0003).
+ * Simple or Compared Moment. Rules the edit module forbids for this Moment
+ * are disabled, and only the Moments it allows as inputs are offered
+ * (ADR-0003).
  */
 function MomentInputs({
   moment,
@@ -283,17 +299,11 @@ function MomentInputs({
   errors?: MomentErrors;
 }) {
   const calculation = moment?.calculation ?? null;
-  const [rule, setRule] = useState<Rule>(calculation?.rule ?? "fixed");
-  const others = moments.filter((m) => m.id !== moment?.id);
-  const users =
-    moment === undefined
-      ? []
-      : moments.filter((m) => inputIds(m.calculation).includes(moment.id));
-  // A Moment a Compared Moment compares stays a Simple Moment, and so does
-  // "Now"; the input of an Offset Moment can't be an Offset Moment.
-  const keepsFixedYear =
-    users.some((m) => layerOf(m) === "compared") || moment?.timeline === "now";
-  const isOffsetInput = users.some((m) => layerOf(m) === "offset");
+  const [rule, setRule] = useState<Rule>(calculation?.rule ?? "simple");
+  const id = moment?.id ?? null;
+  const kinds = allowedKinds(moments, id);
+  const isAllowed = (option: Rule) => kinds.includes(KIND_OF_RULE[option]);
+  const comparable = possibleInputs(moments, id, "compared");
   const inputs = inputIds(calculation);
   return (
     <>
@@ -308,7 +318,7 @@ function MomentInputs({
         />
       </label>
       {moment?.timeline === "lastPersonDies" && moment.calculation ? (
-        // Always the latest of the death Moments: adding and removing People
+        // Always the latest of the Death Moments: adding and removing People
         // changes its sources, not the owner.
         <>
           <input type="hidden" name="rule" value="latest" />
@@ -327,19 +337,21 @@ function MomentInputs({
               onChange={(event) => setRule(event.target.value as Rule)}
               className={INPUT}
             >
-              <option value="fixed">fixed Year</option>
-              <option value="earliest" disabled={keepsFixedYear}>
+              <option value="simple" disabled={!isAllowed("simple")}>
+                Simple, in a Year
+              </option>
+              <option value="earliest" disabled={!isAllowed("earliest")}>
                 earliest of
               </option>
-              <option value="latest" disabled={keepsFixedYear}>
+              <option value="latest" disabled={!isAllowed("latest")}>
                 latest of
               </option>
-              <option value="offset" disabled={keepsFixedYear || isOffsetInput}>
+              <option value="offset" disabled={!isAllowed("offset")}>
                 Years before or after
               </option>
             </select>
           </span>
-          {rule === "fixed" ? (
+          {rule === "simple" ? (
             <label className="flex items-center gap-1 text-sm">
               Year
               <input
@@ -357,7 +369,7 @@ function MomentInputs({
           ) : rule === "offset" ? (
             <OffsetInputs
               offset={calculation?.rule === "offset" ? calculation : undefined}
-              candidates={others.filter((m) => layerOf(m) !== "offset")}
+              candidates={possibleInputs(moments, id, "offset")}
               errors={errors}
             />
           ) : (
@@ -366,26 +378,21 @@ function MomentInputs({
               className="flex flex-wrap items-center gap-2 text-sm"
             >
               <legend className="sr-only">Calculated from</legend>
-              {others.some((m) => layerOf(m) === "simple") ? (
-                others
-                  .filter((m) => layerOf(m) === "simple")
-                  .map((candidate) => (
-                    <label
-                      key={candidate.id}
-                      className="flex items-center gap-1"
-                    >
-                      <input
-                        type="checkbox"
-                        name="sourceId"
-                        value={candidate.id}
-                        defaultChecked={inputs.includes(candidate.id)}
-                      />
-                      {candidate.name}
-                    </label>
-                  ))
+              {comparable.length > 0 ? (
+                comparable.map((candidate) => (
+                  <label key={candidate.id} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      name="sourceId"
+                      value={candidate.id}
+                      defaultChecked={inputs.includes(candidate.id)}
+                    />
+                    {candidate.name}
+                  </label>
+                ))
               ) : (
                 <span className="text-slate-500">
-                  Add a Moment with a fixed Year first
+                  Add a Simple Moment first
                 </span>
               )}
             </fieldset>

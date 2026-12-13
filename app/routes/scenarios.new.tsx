@@ -7,7 +7,7 @@ import {
   PersonFields,
   ScenarioDetailsFields,
 } from "~/components/scenario-fields";
-import { createScenario } from "~/models/scenario.server";
+import { createScenario, Refusal } from "~/models/scenario.server";
 import type {
   FieldErrors,
   NewPersonDetails,
@@ -35,7 +35,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const names = formData.getAll("personName");
   const birthYears = formData.getAll("personBirthYear");
   const deathYears = formData.getAll("personDeathYear");
-  const people = names.map((name, index) => {
+  const parsedPeople = names.map((name, index) => {
     const birthYear = birthYears[index];
     const deathYear = deathYears[index];
     // A row left completely blank is not a Person.
@@ -43,31 +43,43 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return parseNewPerson({ name, birthYear, deathYear });
   });
 
-  const personErrors = people.map((person) =>
+  const personErrors = parsedPeople.map((person) =>
     person && !person.ok ? person.errors : undefined,
   );
-  const household = people.flatMap((person) =>
+  const people = parsedPeople.flatMap((person) =>
     person?.ok ? [person.value] : [],
   );
   // The timeline runs through the last Person's death, so there must be one.
-  const noPeople =
-    household.length === 0 && !personErrors.some(Boolean)
+  const household =
+    people.length === 0 && !personErrors.some(Boolean)
       ? "A Scenario needs at least one Person"
       : undefined;
-  if (!details.ok || personErrors.some(Boolean) || noPeople) {
+  if (!details.ok || personErrors.some(Boolean) || household) {
     return data(
       {
         errors: {
           details: details.ok ? undefined : details.errors,
           people: personErrors,
-          noPeople,
+          household,
         },
       },
       { status: 400 },
     );
   }
 
-  const scenario = await createScenario(ownerId, details.value, household);
+  const scenario = await createScenario(ownerId, details.value, people);
+  if (scenario instanceof Refusal) {
+    return data(
+      {
+        errors: {
+          details: undefined,
+          people: personErrors,
+          household: scenario.message,
+        },
+      },
+      { status: 400 },
+    );
+  }
   return redirect(`/scenarios/${scenario.id}`);
 };
 
@@ -80,7 +92,8 @@ const DEFAULTS: ScenarioDetails = { name: "", startingBalance: 0 };
 interface ActionErrors {
   details?: FieldErrors<ScenarioDetails>;
   people: (FieldErrors<NewPersonDetails> | undefined)[];
-  noPeople?: string;
+  /** What is wrong with the Household as a whole. */
+  household?: string;
 }
 
 export default function NewScenario() {
@@ -122,8 +135,10 @@ export default function NewScenario() {
               </div>
             );
           })}
-          {errors?.noPeople ? (
-            <div className="text-red-700">{errors.noPeople}</div>
+          {errors?.household ? (
+            <div role="alert" className="text-red-700">
+              {errors.household}
+            </div>
           ) : null}
           <div>
             <button

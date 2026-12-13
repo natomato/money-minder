@@ -61,7 +61,7 @@ async function seed() {
   const scenarioId = scenario.id;
 
   // The timeline runs at "Now" through "Last Person dies", the latest of the
-  // People's death Moments.
+  // People's Death Moments.
   await prisma.moment.create({
     data: {
       name: "Now",

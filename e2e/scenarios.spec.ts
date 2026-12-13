@@ -189,7 +189,7 @@ test.describe("Scenarios and their Household", () => {
     await expectAges(page, "Alice", agesFromNow(1960, 3));
   });
 
-  test("moving a Person's death Moment changes where the Chart ends", async ({
+  test("moving a Person's Death Moment changes where the Chart ends", async ({
     page,
   }) => {
     await createScenario(page, {
@@ -214,6 +214,59 @@ test.describe("Scenarios and their Household", () => {
       String(THIS_YEAR + 4),
     );
     await expectAges(page, "Alice", agesFromNow(1960, 5));
+  });
+
+  test('moving "Now" or the last Death Moment so that "Last Person dies" comes before "Now" is refused with the reason', async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Retire Early",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1960, deathYear: THIS_YEAR + 2 }],
+    });
+    const axis = page.getByRole("list", { name: "Years" });
+    const moments = page.getByRole("region", { name: "Moments" });
+    const lastYearOnAxis = () =>
+      expect(axis.getByRole("listitem").last()).toHaveAttribute(
+        "data-year",
+        String(THIS_YEAR + 2),
+      );
+    await lastYearOnAxis();
+
+    const now = moments.getByRole("listitem", { name: "Now", exact: true });
+    await now.getByLabel("Year").fill(String(THIS_YEAR + 3));
+    await now.getByLabel("Year").press("Enter");
+    await expect(now.getByRole("alert")).toHaveText(
+      `"Last Person dies" (${THIS_YEAR + 2}) can't come before "Now" (${THIS_YEAR + 3}): the timeline runs at "Now" through "Last Person dies"`,
+    );
+
+    const aliceDies = moments.getByRole("listitem", {
+      name: "Alice dies",
+      exact: true,
+    });
+    await aliceDies.getByLabel("Year").fill(String(THIS_YEAR - 1));
+    await aliceDies.getByLabel("Year").press("Enter");
+    await expect(aliceDies.getByRole("alert")).toContainText(
+      `"Last Person dies" (${THIS_YEAR - 1}) can't come before "Now"`,
+    );
+    await lastYearOnAxis();
+  });
+
+  test("a new Scenario whose People all die before this Year is refused with the reason", async ({
+    page,
+  }) => {
+    await createScenario(page, {
+      name: "Too late",
+      startingBalance: 0,
+      people: [{ name: "Alice", birthYear: 1940, deathYear: THIS_YEAR - 1 }],
+    });
+
+    await expect(page).toHaveURL("/scenarios/new");
+    await expect(page.getByRole("alert")).toHaveText(
+      `"Last Person dies" (${THIS_YEAR - 1}) can't come before "Now" (${THIS_YEAR}): the timeline runs at "Now" through "Last Person dies"`,
+    );
+    await page.goto("/scenarios");
+    await expect(page.getByText("No Scenarios yet")).toBeVisible();
   });
 
   test("invalid input is rejected with a message", async ({ page }) => {

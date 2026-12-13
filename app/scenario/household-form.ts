@@ -18,7 +18,7 @@ export interface PersonDetails {
   birthYear: number;
 }
 
-/** A Person being added: also the Year of their death Moment. */
+/** A Person being added: also the Year of their Death Moment. */
 export interface NewPersonDetails extends PersonDetails {
   deathYear: number;
 }
@@ -60,7 +60,7 @@ export function parsePerson(
   return { ok: true, value: { name, birthYear } };
 }
 
-/** A Person being added, with the Year of their death Moment. */
+/** A Person being added, with the Year of their Death Moment. */
 export function parseNewPerson(
   submitted: Submitted<NewPersonDetails>,
 ): Parsed<NewPersonDetails> {

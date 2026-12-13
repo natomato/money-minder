@@ -101,6 +101,9 @@ test.describe("Branching a Scenario", () => {
       page.getByRole("heading", { name: "Later life, Bob retires late" }),
     ).toBeVisible();
     expect(page.url()).not.toContain(scenarioId);
+    // Taken now: a Moment saved before the page is interactive posts the
+    // whole page to the Moments route, leaving the URL there.
+    const branchUrl = page.url();
     await expect(page.getByText("Private")).toBeVisible();
     await expect(page.getByRole("list", { name: "Alice's age" })).toBeVisible();
     await expect(momentYear(page, "First Person dies")).toHaveText("2026");
@@ -117,16 +120,19 @@ test.describe("Branching a Scenario", () => {
     await expect(momentYear(page, "First Person dies")).toHaveText("2028");
     await expect.poll(() => firstYearOnChart(page, "Care")).toBe(2028);
 
-    const branchUrl = page.url();
-    await page.getByRole("link", { name: "Edit Household" }).click();
+    await page.goto(`${branchUrl}/household`);
     await page.getByLabel("Starting Balance").fill("5000");
+    // Navigating away while the save is in flight would cancel it, so wait
+    // for it to finish.
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.includes("/household"),
+    );
     await page.getByRole("button", { name: "Save Scenario" }).click();
-    await expect(async () => {
-      await page.goto(`${branchUrl}/household`);
-      await expect(page.getByLabel("Starting Balance")).toHaveValue("5000", {
-        timeout: 500,
-      });
-    }).toPass();
+    expect((await saved).ok()).toBe(true);
+    await page.goto(`${branchUrl}/household`);
+    await expect(page.getByLabel("Starting Balance")).toHaveValue("5000");
 
     await page.goto("/scenarios");
     await expect(

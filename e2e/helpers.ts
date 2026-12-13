@@ -54,7 +54,7 @@ export async function createDemoScenario(userEmail: string, name: string) {
   });
 }
 
-/** A Person for a Scenario's timeline, with the Year of their death Moment. */
+/** A Person for a Scenario's timeline, with the Year of their Death Moment. */
 export interface TimelinePerson {
   name: string;
   birthYear: number;
@@ -70,7 +70,7 @@ export const PAT_DIES_2030: TimelinePerson = {
 
 /**
  * Gives a Scenario its timeline, as creating it in the app does: "Now" in
- * the Year `now`, each Person with a death Moment, and "Last Person dies",
+ * the Year `now`, each Person with a Death Moment, and "Last Person dies",
  * the latest of them.
  */
 export async function addTimeline(

@@ -11,6 +11,7 @@ import {
   requireOwner,
   updateStream,
 } from "~/models/scenario.server";
+import type { Side } from "~/scenario/projection";
 import { parseStreamForm } from "~/scenario/stream-form";
 import { getUserId } from "~/session.server";
 
@@ -60,10 +61,20 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { value } = orNotFound(
     await updateStream(viewer, scenarioId, streamId, fields),
   );
+  if (value instanceof Refusal) {
+    return data(
+      {
+        errors: { form: value.message },
+        saved: false,
+        deletedMoments: [] as string[],
+      },
+      { status: 400 },
+    );
+  }
   return data({
     errors: undefined,
     saved: true,
-    deletedMoments: value instanceof Refusal ? [] : value.deletedMoments,
+    deletedMoments: value.deletedMoments,
   });
 };
 
@@ -115,10 +126,7 @@ function StreamDetails({ stream }: { stream: LoadedStream }) {
 }
 
 /** How a Stream's start or stop is set, in glossary terms. */
-function describeStartOrStop(
-  which: "start" | "stop",
-  stream: LoadedStream,
-): string {
+function describeStartOrStop(which: Side, stream: LoadedStream): string {
   const kind = which === "start" ? stream.startKind : stream.stopKind;
   const moment = which === "start" ? stream.startMoment : stream.stopMoment;
   const inclusive =

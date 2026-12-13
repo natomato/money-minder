@@ -81,7 +81,7 @@ test.describe("Calculated Moments", () => {
     await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
   });
 
-  test("the owner can create a Calculated Moment from Moments with a fixed Year", async ({
+  test("the owner can create a Calculated Moment from Simple Moments", async ({
     page,
   }) => {
     const { scenario } = await createScenarioWithMoment(email);

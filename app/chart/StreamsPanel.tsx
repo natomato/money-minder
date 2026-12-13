@@ -8,8 +8,9 @@ import { AgeRows } from "~/chart/AgeRows";
 import { chartColumns, GUTTER_COLUMN, spanColumns } from "~/chart/columns";
 import type { ChartMoment } from "~/chart/YearAxis";
 import { YearAxis } from "~/chart/YearAxis";
-import { isCalculated, MomentMarker } from "~/components/moment-marker";
-import type { StreamProjection } from "~/scenario/projection";
+import { MomentMarker } from "~/components/moment-marker";
+import { momentKind } from "~/scenario/edits";
+import type { Side, StreamProjection } from "~/scenario/projection";
 import { PALETTE, paletteColor } from "~/utils/palette";
 
 /** How a Stream's start or stop is set, as stored. */
@@ -118,14 +119,14 @@ function StreamRow({
           style={spanColumns(years, span)}
         >
           {projection.firstYear === span.firstYear ? (
-            <EndCap end={stream.start} moments={moments} side="start" />
+            <EndCap endpoint={stream.start} moments={moments} side="start" />
           ) : null}
           <div
             data-testid="stream-line"
             className={`h-2 flex-1 rounded ${classes.bg}`}
           />
           {projection.lastYear === span.lastYear ? (
-            <EndCap end={stream.stop} moments={moments} side="stop" />
+            <EndCap endpoint={stream.stop} moments={moments} side="stop" />
           ) : null}
           <span className="absolute left-full ml-3 text-sm whitespace-nowrap">
             {name}
@@ -143,17 +144,17 @@ function StreamRow({
 }
 
 /**
- * The Moment's marker (see `MomentMarker`) for an end anchored to a Moment,
- * nothing for an end set by a Length.
+ * The Moment's marker (see `MomentMarker`) for an Endpoint set by an Anchor,
+ * nothing for an Endpoint set by a Length.
  */
 function EndCap({
-  end,
+  endpoint,
   moments,
   side,
 }: {
-  end: StartOrStop;
+  endpoint: StartOrStop;
   moments: ChartMoment[];
-  side: "start" | "stop";
+  side: Side;
 }) {
   // Centered on the line's end, so even a one-Year Stream keeps its caps
   // inside its own row.
@@ -161,13 +162,15 @@ function EndCap({
     side === "start"
       ? "absolute left-0 -translate-x-1/2"
       : "absolute right-0 translate-x-1/2";
-  if (end.kind === "moment") {
-    const moment = moments.find((m) => m.id === end.momentId);
+  if (endpoint.kind === "moment") {
+    const moment = moments.find((m) => m.id === endpoint.momentId);
     if (!moment) return null;
     return (
       <MomentMarker
         moment={moment}
-        data-end-cap={isCalculated(moment) ? "calculated-moment" : "moment"}
+        data-end-cap={
+          momentKind(moment) === "simple" ? "moment" : "calculated-moment"
+        }
         data-side={side}
         title={moment.name}
         className={`size-4 ${position}`}

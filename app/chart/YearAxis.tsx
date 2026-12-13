@@ -1,5 +1,5 @@
 // The Year axis of the Streams panel, with every Moment as a dot at its Year:
-// filled for a Moment with a fixed Year, an open circle for a Calculated
+// filled for a Simple Moment, an open circle for a Calculated
 // Moment.
 import { chartColumns } from "~/chart/columns";
 import { MomentMarker } from "~/components/moment-marker";

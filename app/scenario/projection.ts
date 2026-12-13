@@ -20,6 +20,9 @@ export interface Length {
   years: number;
 }
 
+/** One of a Stream's two Endpoints: its start or its stop. */
+export type Side = "start" | "stop";
+
 export interface StreamInput {
   id: string;
   direction: "income" | "expense";
@@ -135,8 +138,8 @@ export function projectScenario<S extends StreamInput>(
   for (const { id, year } of moments) {
     if (year !== null) momentYears.set(id, year);
   }
-  const timeline = timelineSpan(scenario, momentYears);
-  const years = timeline ? range(timeline.firstYear, timeline.lastYear) : [];
+  const timeline = timelineOf(scenario, momentYears);
+  const years = timeline ? range(timeline.now, timeline.lastPersonDies) : [];
   const streams = scenario.streams.map((stream) => {
     const resolved = resolveYears(stream, momentYears);
     const firstYear = resolved?.firstYear ?? null;
@@ -229,23 +232,30 @@ export function resolveMoments(moments: MomentInput[]): MomentProjection[] {
   });
 }
 
-/**
- * The timeline: at "Now" through "Last Person dies". Null when either has no
- * Year, or "Last Person dies" comes before "Now".
- */
-function timelineSpan(
-  { nowMomentId, lastPersonDiesMomentId }: ScenarioInput,
-  momentYears: Map<string, number>,
-): YearSpan | null {
-  const firstYear = momentYears.get(nowMomentId);
-  const lastYear = momentYears.get(lastPersonDiesMomentId);
-  if (firstYear === undefined || lastYear === undefined) return null;
-  return firstYear <= lastYear ? { firstYear, lastYear } : null;
+/** The Timeline: the Years of "Now" and of "Last Person dies", which it runs at and through. */
+interface Timeline {
+  now: number;
+  lastPersonDies: number;
 }
 
-function clipToTimeline(span: YearSpan, timeline: YearSpan): YearSpan | null {
-  const firstYear = Math.max(span.firstYear, timeline.firstYear);
-  const lastYear = Math.min(span.lastYear, timeline.lastYear);
+/**
+ * The Timeline, at "Now" through "Last Person dies". Null when either has no
+ * Year, or "Last Person dies" comes before "Now".
+ */
+function timelineOf(
+  { nowMomentId, lastPersonDiesMomentId }: ScenarioInput,
+  momentYears: Map<string, number>,
+): Timeline | null {
+  const now = momentYears.get(nowMomentId);
+  const lastPersonDies = momentYears.get(lastPersonDiesMomentId);
+  if (now === undefined || lastPersonDies === undefined) return null;
+  return now <= lastPersonDies ? { now, lastPersonDies } : null;
+}
+
+/** The part of a Stream's Years inside the Timeline, or null for none. */
+function clipToTimeline(span: YearSpan, timeline: Timeline): YearSpan | null {
+  const firstYear = Math.max(span.firstYear, timeline.now);
+  const lastYear = Math.min(span.lastYear, timeline.lastPersonDies);
   return firstYear <= lastYear ? { firstYear, lastYear } : null;
 }
 
@@ -261,7 +271,7 @@ function resolveYears(
 ): YearSpan | null {
   const anchorYear = (
     startOrStop: Anchor | Length,
-    side: "start" | "stop",
+    side: Side,
   ): number | undefined => {
     if (startOrStop.kind !== "moment") return undefined;
     const year = momentYears.get(startOrStop.momentId);

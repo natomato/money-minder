@@ -54,6 +54,14 @@ _Avoid_: Event, milestone
 A Moment whose Year the user sets directly (e.g. "Alice dies" in 2048, "Move into duplex" in 2031).
 _Avoid_: Fixed moment, plain moment
 
+**Created for a Stream**:
+Said of a Simple Moment the Stream editor made for a Stream from a Typed Year (e.g. "Camper loan starts"). It is deleted once no Stream or Calculated Moment uses it; a Moment the user created on its own stays.
+_Avoid_: Auto moment, implicit moment, temporary moment
+
+**Typed Year**:
+A Year typed into the Stream editor for an Endpoint. It isn't an Endpoint itself: saving the Stream turns it into a Simple Moment Created for a Stream, and the Endpoint becomes an Anchor to that Moment.
+_Avoid_: Year Anchor, fixed Year, literal Year
+
 **Calculated Moment**:
 A Moment whose Year comes from other Moments, so it moves whenever they do: a Compared Moment or an Offset Moment. Moments resolve in three fixed layers (Simple, then Compared, then Offset), so they can never form a cycle.
 _Avoid_: Derived moment, combined moment

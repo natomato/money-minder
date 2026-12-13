@@ -2,7 +2,7 @@
 // rules every Stream write must meet. Pure: no database, no UI.
 import type { EndpointChoice } from "~/scenario/edits";
 import { parseWholeNumber, parseYear } from "~/scenario/form-numbers";
-import type { StreamInput } from "~/scenario/projection";
+import type { Side, StreamInput } from "~/scenario/projection";
 import type { PaletteColor } from "~/utils/palette";
 import { isPaletteColor } from "~/utils/palette";
 
@@ -109,7 +109,7 @@ export function parseStreamForm(
  */
 export function parseStartOrStop(
   formData: FormData,
-  which: "start" | "stop",
+  which: Side,
 ): EndpointChoice | undefined {
   const kind = text(formData, `${which}Kind`);
   const inclusive = parseInclusive(text(formData, `${which}Inclusive`));

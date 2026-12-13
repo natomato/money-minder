@@ -72,7 +72,7 @@ describe("a Person", () => {
 });
 
 describe("a new Person", () => {
-  test("is accepted with a name, a birth year and the Year of their death Moment", () => {
+  test("is accepted with a name, a birth year and the Year of their Death Moment", () => {
     expect(
       parseNewPerson({ name: "Alice", birthYear: "1960", deathYear: "2050" }),
     ).toEqual({
