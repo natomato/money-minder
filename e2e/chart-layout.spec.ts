@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { prisma } from "~/db.server";
 
 import {
+  addTimeline,
   deleteUserByEmail,
   loginAsNewUser,
   momentCreatedFor,
@@ -19,19 +20,15 @@ async function createLayoutScenario(ownerId: string) {
   const scenario = await prisma.scenario.create({
     data: {
       name: `Chart Layout ${Date.now()}`,
-      firstYear: 2024,
-      lastYear: 2033,
       startingBalance: 10000,
       ownerId,
-      people: {
-        create: [
-          { name: "Alice", birthYear: 1960 },
-          { name: "Bob", birthYear: 1962 },
-        ],
-      },
     },
   });
   const scenarioId = scenario.id;
+  await addTimeline(scenarioId, 2024, [
+    { name: "Alice", birthYear: 1960, deathYear: 2033 },
+    { name: "Bob", birthYear: 1962, deathYear: 2033 },
+  ]);
   const bobRetires = await prisma.moment.create({
     data: { name: "Bob retires", year: 2027, color: "RED", scenarioId },
   });

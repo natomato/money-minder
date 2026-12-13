@@ -13,7 +13,7 @@ The facts a Scenario is about: its People and its Starting Balance. Each Scenari
 _Avoid_: Plan, profile, source data
 
 **Person**:
-A member of the Household, known by name and birth year, so the Chart can show their age in every Year.
+A member of the Household, known by name and birth year, so the Chart can show their age in every Year. Each Person has a Death Moment. A Scenario has at least one Person.
 _Avoid_: Member, user
 
 **Chart**:
@@ -37,6 +37,14 @@ _Avoid_: Net worth (that would also count assets and debts, which aren't modelle
 **Year**:
 The smallest unit of time. Anything that happens within a calendar year occupies that one Year on the timeline.
 _Avoid_: Date
+
+**Timeline**:
+The Years a Scenario covers: at the Moment "Now" through the Compared Moment "Last Person dies", the latest of the Persons' Death Moments. "Now" can be moved but never deleted. A Stream that runs past either end counts only the Years inside it.
+_Avoid_: First Year, last Year, horizon
+
+**Death Moment**:
+The Simple Moment a Person dies in (e.g. "Alice dies"). It is a source of "Last Person dies", and goes only when its Person is removed.
+_Avoid_: End of life
 
 **Moment**:
 A named life event fixed to a Year (e.g. "Bob dies", "Retire"), which Streams can be anchored to so that moving the Moment moves every Stream tied to it.

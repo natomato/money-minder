@@ -1,4 +1,9 @@
-import type { Anchor, ScenarioInput, StreamInput } from "./projection";
+import type {
+  Anchor,
+  MomentInput,
+  ScenarioInput,
+  StreamInput,
+} from "./projection";
 import { projectScenario } from "./projection";
 
 /**
@@ -18,13 +23,33 @@ function exclusive(year: number): Anchor {
 }
 
 /**
- * A Scenario with the timeline 2030 to 2034, plus a Simple Moment for each
+ * The Moments of a timeline at "Now" through "Last Person dies", the latest
+ * of one death Moment: by default 2030 to 2034.
+ */
+function timeline(now = 2030, personDies = 2034): MomentInput[] {
+  return [
+    { id: "now", year: now },
+    { id: "person-dies", year: personDies },
+    { id: "last-person-dies", rule: "latest", sourceIds: ["person-dies"] },
+  ];
+}
+
+const TIMELINE_IDS = new Set(timeline().map((moment) => moment.id));
+
+/** The Moments of a projection, without those of the default timeline. */
+function withoutTimeline(moments: { id: string }[]) {
+  return moments.filter((moment) => !TIMELINE_IDS.has(moment.id));
+}
+
+/**
+ * A Scenario with the timeline at "Now" (2030) through "Last Person dies"
+ * (2034), unless its Moments give their own, plus a Simple Moment for each
  * Year its Streams are anchored to with `at`.
  */
 function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
   const base: ScenarioInput = {
-    firstYear: 2030,
-    lastYear: 2034,
+    nowMomentId: "now",
+    lastPersonDiesMomentId: "last-person-dies",
     startingBalance: 0,
     people: [],
     moments: [],
@@ -39,7 +64,7 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     }),
   );
   const ids = new Set(base.moments.map((moment) => moment.id));
-  const added = yearMoments.filter(
+  const added = [...timeline(), ...yearMoments].filter(
     (moment) => !ids.has(moment.id) && ids.add(moment.id),
   );
   return { ...base, moments: [...base.moments, ...added] };
@@ -214,8 +239,7 @@ test("each Year has total Income, total Expense, net change and Balance carried 
 test("each Person's age is given for every Year", () => {
   const projection = projectScenario(
     scenario({
-      firstYear: 2030,
-      lastYear: 2032,
+      moments: timeline(2030, 2032),
       people: [
         { id: "alice", birthYear: 1960 },
         { id: "bob", birthYear: 1965 },
@@ -383,7 +407,7 @@ describe("Calculated Moments", () => {
   test("a Calculated Moment resolves to the earliest or the latest Year of its sources", () => {
     const projection = projectScenario(scenario({ moments }));
 
-    expect(projection.moments).toEqual([
+    expect(withoutTimeline(projection.moments)).toEqual([
       { id: "alice-dies", year: 2033 },
       { id: "bob-dies", year: 2031 },
       { id: "first-dies", year: 2031 },
@@ -434,7 +458,7 @@ describe("Calculated Moments", () => {
       }),
     );
 
-    expect(projection.moments).toEqual([
+    expect(withoutTimeline(projection.moments)).toEqual([
       { id: "first-dies", year: null },
       { id: "nested", year: null },
     ]);
@@ -638,9 +662,10 @@ describe("Inclusive and Exclusive Anchors", () => {
   test("a loan repaid for 7 Years from 2025 covers 2025 to 2031, not 2032 (use case 16)", () => {
     const projection = projectScenario(
       scenario({
-        firstYear: 2024,
-        lastYear: 2033,
-        moments: [{ id: "sell-rental-house", year: 2025 }],
+        moments: [
+          ...timeline(2024, 2033),
+          { id: "sell-rental-house", year: 2025 },
+        ],
         streams: [
           income({
             id: "rental-house-loan",
@@ -736,5 +761,144 @@ describe("Inclusive and Exclusive Anchors", () => {
     const [together, soloLiving] = projection.streams;
     expect(together.yearlyAmounts).toEqual([100, 100, 0, 0, 0]);
     expect(soloLiving.yearlyAmounts).toEqual([0, 0, 75, 75, 0]);
+  });
+});
+
+describe("the timeline", () => {
+  // Alice dies in 2033, Bob in 2031: "Last Person dies" is 2033.
+  const household: MomentInput[] = [
+    { id: "now", year: 2030 },
+    { id: "alice-dies", year: 2033 },
+    { id: "bob-dies", year: 2031 },
+    {
+      id: "last-person-dies",
+      rule: "latest",
+      sourceIds: ["alice-dies", "bob-dies"],
+    },
+  ];
+
+  test('the timeline runs at "Now" through "Last Person dies", the latest of the death Moments (use case 14)', () => {
+    const projection = projectScenario(scenario({ moments: household }));
+
+    expect(projection.years).toEqual([2030, 2031, 2032, 2033]);
+  });
+
+  test("the timeline's end follows the death Moments, so each case ends where its last Person dies (use case 15)", () => {
+    const withDeaths = (aliceDies: number, bobDies: number) =>
+      household.map((moment) =>
+        moment.id === "alice-dies"
+          ? { ...moment, year: aliceDies }
+          : moment.id === "bob-dies"
+            ? { ...moment, year: bobDies }
+            : moment,
+      );
+    const pension = income({
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
+    });
+
+    // Worst case: Alice's pension stops this Year and Bob lives to 2036.
+    const worst = projectScenario(
+      scenario({ moments: withDeaths(2030, 2036), streams: [pension] }),
+    );
+    // Average case: Alice dies in 2034 and Bob in 2032.
+    const average = projectScenario(
+      scenario({ moments: withDeaths(2034, 2032), streams: [pension] }),
+    );
+
+    expect(worst.years).toEqual([2030, 2031, 2032, 2033, 2034, 2035, 2036]);
+    expect(worst.yearly.map((y) => y.balance)).toEqual([
+      100, 100, 100, 100, 100, 100, 100,
+    ]);
+    expect(average.years).toEqual([2030, 2031, 2032, 2033, 2034]);
+    expect(average.yearly.map((y) => y.balance)).toEqual([
+      100, 200, 300, 400, 500,
+    ]);
+  });
+
+  test('moving "Now" moves the timeline\'s start and every Stream that starts at it', () => {
+    const rent = income({
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: { kind: "length", years: 2 },
+    });
+    const moved = household.map((moment) =>
+      moment.id === "now" ? { ...moment, year: 2031 } : moment,
+    );
+
+    const projection = projectScenario(
+      scenario({ moments: moved, streams: [rent] }),
+    );
+
+    expect(projection.years).toEqual([2031, 2032, 2033]);
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2031,
+      lastYear: 2032,
+      yearlyAmounts: [100, 100, 0],
+    });
+  });
+
+  test("a payout past the timeline's end adds nothing: a life insurance payout the Year after Alice dies, when she dies last (use case 4)", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [...household, { id: "after-alice-dies", year: 2034 }],
+        streams: [
+          income({
+            id: "life-insurance",
+            amountPerYear: 5000,
+            start: {
+              kind: "moment",
+              momentId: "after-alice-dies",
+              inclusive: true,
+            },
+            stop: { kind: "length", years: 1 },
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2034,
+      lastYear: 2034,
+      spanInTimeline: null,
+      yearlyAmounts: [0, 0, 0, 0],
+    });
+  });
+
+  test("the last N Years through a death, but not before Now, count only from Now (use case 8)", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: household,
+        streams: [
+          income({
+            id: "nursing-home",
+            direction: "expense",
+            amountPerYear: 100,
+            start: { kind: "length", years: 11 },
+            stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2023,
+      lastYear: 2033,
+      spanInTimeline: { firstYear: 2030, lastYear: 2033 },
+      yearlyAmounts: [100, 100, 100, 100],
+    });
+    expect(projection.yearly.map((y) => y.balance)).toEqual([
+      -100, -200, -300, -400,
+    ]);
+  });
+
+  test('a timeline whose "Now" or "Last Person dies" has no Year has no Years', () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [{ id: "now", year: 2030 }],
+        lastPersonDiesMomentId: "missing",
+      }),
+    );
+
+    expect(projection.years).toEqual([]);
   });
 });

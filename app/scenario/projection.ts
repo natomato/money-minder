@@ -66,8 +66,10 @@ export interface PersonInput {
 }
 
 export interface ScenarioInput<S extends StreamInput = StreamInput> {
-  firstYear: number;
-  lastYear: number;
+  /** The Moment the timeline starts at: "Now". */
+  nowMomentId: string;
+  /** The Moment the timeline runs through: "Last Person dies". */
+  lastPersonDiesMomentId: string;
   startingBalance: number;
   people: PersonInput[];
   moments: MomentInput[];
@@ -108,6 +110,10 @@ export interface MomentProjection {
 }
 
 export interface ScenarioProjection<S extends StreamInput = StreamInput> {
+  /**
+   * The timeline: every Year at "Now" through "Last Person dies". None when
+   * either has no Year, or "Last Person dies" comes before "Now".
+   */
   years: number[];
   /** Every Moment with its resolved Year, in the order given. */
   moments: MomentProjection[];
@@ -120,12 +126,13 @@ export interface ScenarioProjection<S extends StreamInput = StreamInput> {
 export function projectScenario<S extends StreamInput>(
   scenario: ScenarioInput<S>,
 ): ScenarioProjection<S> {
-  const years = range(scenario.firstYear, scenario.lastYear);
   const moments = resolveMoments(scenario.moments);
   const momentYears = new Map<string, number>();
   for (const { id, year } of moments) {
     if (year !== null) momentYears.set(id, year);
   }
+  const timeline = timelineSpan(scenario, momentYears);
+  const years = timeline ? range(timeline.firstYear, timeline.lastYear) : [];
   const streams = scenario.streams.map((stream) => {
     const resolved = resolveYears(stream, momentYears);
     const firstYear = resolved?.firstYear ?? null;
@@ -133,9 +140,12 @@ export function projectScenario<S extends StreamInput>(
     // An Empty Stream (stops before it starts, or can't be resolved) has no
     // span, so it adds nothing.
     const spanInTimeline =
-      firstYear === null || lastYear === null || lastYear < firstYear
+      firstYear === null ||
+      lastYear === null ||
+      lastYear < firstYear ||
+      timeline === null
         ? null
-        : clipToTimeline({ firstYear, lastYear }, scenario);
+        : clipToTimeline({ firstYear, lastYear }, timeline);
     return {
       stream,
       firstYear,
@@ -200,10 +210,21 @@ export function resolveMoments(moments: MomentInput[]): MomentProjection[] {
   });
 }
 
-function clipToTimeline(
-  span: YearSpan,
-  timeline: { firstYear: number; lastYear: number },
+/**
+ * The timeline: at "Now" through "Last Person dies". Null when either has no
+ * Year, or "Last Person dies" comes before "Now".
+ */
+function timelineSpan(
+  { nowMomentId, lastPersonDiesMomentId }: ScenarioInput,
+  momentYears: Map<string, number>,
 ): YearSpan | null {
+  const firstYear = momentYears.get(nowMomentId);
+  const lastYear = momentYears.get(lastPersonDiesMomentId);
+  if (firstYear === undefined || lastYear === undefined) return null;
+  return firstYear <= lastYear ? { firstYear, lastYear } : null;
+}
+
+function clipToTimeline(span: YearSpan, timeline: YearSpan): YearSpan | null {
   const firstYear = Math.max(span.firstYear, timeline.firstYear);
   const lastYear = Math.min(span.lastYear, timeline.lastYear);
   return firstYear <= lastYear ? { firstYear, lastYear } : null;

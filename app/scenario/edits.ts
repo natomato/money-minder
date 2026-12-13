@@ -34,6 +34,14 @@ export interface EditableMoment {
    * which stays.
    */
   createdForStream: boolean;
+  /**
+   * Set for the Moment that starts the timeline ("Now") and the one it runs
+   * through ("Last Person dies", the latest of the death Moments); absent for
+   * every other Moment.
+   */
+  timeline?: "now" | "lastPersonDies";
+  /** Set for a Person's death Moment: the Person's id. */
+  deathOf?: string;
 }
 
 /** A Stream as edits see it: what it is called, and its start and stop. */
@@ -104,7 +112,9 @@ export function updateMoment(
   id: string,
   fields: MomentFields,
 ): EditResult {
-  const problem = calculationProblem(scenario, id, fields);
+  const problem =
+    timelineProblem(scenario, id, fields) ??
+    calculationProblem(scenario, id, fields);
   if (problem) return new Refusal(problem);
   return {
     ...scenario,
@@ -112,6 +122,34 @@ export function updateMoment(
       moment.id === id ? toEditableMoment(id, fields, moment) : moment,
     ),
   };
+}
+
+/**
+ * Why a Moment of the timeline can't take these fields, or null when it can:
+ * "Now" keeps a fixed Year, and "Last Person dies" stays the latest of the
+ * death Moments.
+ */
+function timelineProblem(
+  { moments }: EditableScenario,
+  id: string,
+  { calculation }: MomentFields,
+): string | null {
+  const moment = moments.find((m) => m.id === id);
+  if (moment?.timeline === "now" && calculation) {
+    return '"Now" keeps a fixed Year';
+  }
+  if (moment?.timeline === "lastPersonDies") {
+    const deathIds = moments.filter((m) => m.deathOf).map((m) => m.id);
+    const sourceIds = new Set(calculation?.sourceIds);
+    const isLatestOfDeaths =
+      calculation?.rule === "latest" &&
+      sourceIds.size === deathIds.length &&
+      deathIds.every((deathId) => sourceIds.has(deathId));
+    if (!isLatestOfDeaths) {
+      return '"Last Person dies" is always the latest of the death Moments';
+    }
+  }
+  return null;
 }
 
 /**
@@ -149,14 +187,24 @@ function calculationProblem(
     : null;
 }
 
+/** A Moment with these fields, keeping what it is to its Scenario (`kept`). */
 function toEditableMoment(
   id: string,
   { name, color, year, calculation }: MomentFields,
-  { createdForStream }: Pick<EditableMoment, "createdForStream">,
+  kept: Pick<EditableMoment, "createdForStream" | "timeline" | "deathOf">,
 ): EditableMoment {
-  return calculation
-    ? { id, name, color, year: null, calculation, createdForStream }
-    : { id, name, color, year, calculation: null, createdForStream };
+  const { createdForStream, timeline, deathOf } = kept;
+  return {
+    id,
+    name,
+    color,
+    ...(calculation
+      ? { year: null, calculation }
+      : { year, calculation: null }),
+    createdForStream,
+    ...(timeline && { timeline }),
+    ...(deathOf && { deathOf }),
+  };
 }
 
 /**
@@ -360,9 +408,12 @@ export function deleteUnusedMomentsCreatedForStreams(
   }
 }
 
-/** Whether a Moment goes once nothing uses it: only one created for a Stream. */
+/**
+ * Whether a Moment goes once nothing uses it: only one created for a Stream,
+ * and never "Now", "Last Person dies" or a death Moment.
+ */
 function isDeletedWhenUnused(moment: EditableMoment): boolean {
-  return moment.createdForStream;
+  return moment.createdForStream && !moment.timeline && !moment.deathOf;
 }
 
 function isInUse(scenario: EditableScenario, id: string): boolean {
@@ -403,7 +454,9 @@ export function usesOfMoment(
 /**
  * Deletes a Moment nothing uses. Refused when a Stream is anchored to it or
  * it is a source of a Calculated Moment: the Refusal lists every one, so the
- * owner can change them first. Deleting a Moment the Scenario doesn't have
+ * owner can change them first. Refused too for "Now" and "Last Person dies",
+ * which the timeline needs, and for a death Moment, which goes only with its
+ * Person (see `removePerson`). Deleting a Moment the Scenario doesn't have
  * changes nothing.
  */
 export function deleteMoment(
@@ -412,11 +465,22 @@ export function deleteMoment(
 ): EditResult {
   const moment = scenario.moments.find((m) => m.id === id);
   if (!moment) return scenario;
-  const { streams, calculatedMoments } = usesOfMoment(scenario, id);
-  const reasons = [
-    ...streams.map((stream) => `Stream: ${stream.name}`),
-    ...calculatedMoments.map((m) => `Calculated Moment: ${m.name}`),
-  ];
+  if (moment.timeline === "now") {
+    return new Refusal(
+      '"Now" starts the timeline, so it can be moved but not deleted',
+    );
+  }
+  if (moment.timeline === "lastPersonDies") {
+    return new Refusal(
+      '"Last Person dies" ends the timeline, so it can\'t be deleted',
+    );
+  }
+  if (moment.deathOf) {
+    return new Refusal(
+      `${moment.name} is a Person's death Moment, so it goes only when its Person is removed`,
+    );
+  }
+  const reasons = describeUses(usesOfMoment(scenario, id));
   if (reasons.length > 0) {
     return new Refusal(
       `${moment.name} is in use, so it can't be deleted. Change what uses it first`,
@@ -427,6 +491,111 @@ export function deleteMoment(
     ...scenario,
     moments: scenario.moments.filter((m) => m.id !== id),
   };
+}
+
+/** Each use of a Moment, as a refusal lists it ("Stream: Pension"). */
+function describeUses({ streams, calculatedMoments }: MomentUses): string[] {
+  return [
+    ...streams.map((stream) => `Stream: ${stream.name}`),
+    ...calculatedMoments.map((m) => `Calculated Moment: ${m.name}`),
+  ];
+}
+
+/**
+ * A Person being added: their id, their name, and the Year and palette color
+ * of their death Moment.
+ */
+export interface NewPerson {
+  personId: string;
+  name: string;
+  color: string;
+  year: number;
+}
+
+/**
+ * Adds a Person's death Moment ("Alice dies"), a Simple Moment with the id
+ * the caller chose for it, and makes it a source of "Last Person dies", so
+ * the timeline runs through the latest death.
+ */
+export function addPerson(
+  scenario: EditableScenario,
+  { personId, name, color, year }: NewPerson,
+  momentId: string,
+): EditResult {
+  const death: EditableMoment = {
+    id: momentId,
+    name: `${name} dies`,
+    color,
+    year,
+    calculation: null,
+    createdForStream: false,
+    deathOf: personId,
+  };
+  return {
+    ...scenario,
+    moments: [
+      ...withLastPersonDies(scenario.moments, (ids) => [...ids, momentId]),
+      death,
+    ],
+  };
+}
+
+/**
+ * Removes a Person's death Moment, and with it its place in "Last Person
+ * dies". Refused for the last Person, since the timeline runs through a
+ * death, and when anything other than "Last Person dies" uses the death
+ * Moment: the Refusal lists what does. A Person without a death Moment
+ * changes nothing.
+ */
+export function removePerson(
+  scenario: EditableScenario,
+  personId: string,
+): EditResult {
+  const death = scenario.moments.find((m) => m.deathOf === personId);
+  if (!death) return scenario;
+  if (scenario.moments.filter((m) => m.deathOf).length <= 1) {
+    return new Refusal(
+      "A Scenario has at least one Person, so the last can't be removed",
+    );
+  }
+  const { streams, calculatedMoments } = usesOfMoment(scenario, death.id);
+  const reasons = describeUses({
+    streams,
+    calculatedMoments: calculatedMoments.filter(
+      (m) => m.timeline !== "lastPersonDies",
+    ),
+  });
+  if (reasons.length > 0) {
+    return new Refusal(
+      `${death.name} is in use, so its Person can't be removed. Change what uses it first`,
+      reasons,
+    );
+  }
+  return {
+    ...scenario,
+    moments: withLastPersonDies(
+      scenario.moments.filter((m) => m.id !== death.id),
+      (ids) => ids.filter((id) => id !== death.id),
+    ),
+  };
+}
+
+/** The Moments with the sources of "Last Person dies" changed by `change`. */
+function withLastPersonDies(
+  moments: EditableMoment[],
+  change: (sourceIds: string[]) => string[],
+): EditableMoment[] {
+  return moments.map((moment) =>
+    moment.timeline === "lastPersonDies" && moment.calculation
+      ? {
+          ...moment,
+          calculation: {
+            ...moment.calculation,
+            sourceIds: change(moment.calculation.sourceIds),
+          },
+        }
+      : moment,
+  );
 }
 
 function isAnchoredTo(end: Anchor | Length, id: string) {

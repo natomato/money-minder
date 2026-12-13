@@ -10,14 +10,17 @@ import {
 
 export interface ScenarioDetails {
   name: string;
-  firstYear: number;
-  lastYear: number;
   startingBalance: number;
 }
 
 export interface PersonDetails {
   name: string;
   birthYear: number;
+}
+
+/** A Person being added: also the Year of their death Moment. */
+export interface NewPersonDetails extends PersonDetails {
+  deathYear: number;
 }
 
 /** Form input: whatever was submitted for each field, if anything. */
@@ -34,28 +37,15 @@ export function parseScenarioDetails(
   const errors: FieldErrors<ScenarioDetails> = {};
   const name = parseName(submitted.name);
   if (name === null) errors.name = "Name is required";
-  const firstYear = parseYear(submitted.firstYear);
-  if (firstYear === undefined) errors.firstYear = yearMessage("First Year");
-  const lastYear = parseYear(submitted.lastYear);
-  if (lastYear === undefined) errors.lastYear = yearMessage("Last Year");
-  else if (firstYear !== undefined && lastYear < firstYear) {
-    errors.lastYear = "Last Year can't be before First Year";
-  }
   const startingBalance = parseWholeNumber(submitted.startingBalance);
   if (startingBalance === undefined) {
     errors.startingBalance =
       "Starting Balance must be a whole number of dollars";
   }
-  if (
-    name === null ||
-    firstYear === undefined ||
-    lastYear === undefined ||
-    startingBalance === undefined ||
-    Object.keys(errors).length > 0
-  ) {
+  if (name === null || startingBalance === undefined) {
     return { ok: false, errors };
   }
-  return { ok: true, value: { name, firstYear, lastYear, startingBalance } };
+  return { ok: true, value: { name, startingBalance } };
 }
 
 export function parsePerson(
@@ -68,6 +58,25 @@ export function parsePerson(
   if (birthYear === undefined) errors.birthYear = yearMessage("Birth year");
   if (name === null || birthYear === undefined) return { ok: false, errors };
   return { ok: true, value: { name, birthYear } };
+}
+
+/** A Person being added, with the Year of their death Moment. */
+export function parseNewPerson(
+  submitted: Submitted<NewPersonDetails>,
+): Parsed<NewPersonDetails> {
+  const person = parsePerson(submitted);
+  const errors: FieldErrors<NewPersonDetails> = person.ok
+    ? {}
+    : { ...person.errors };
+  const deathYear = parseYear(submitted.deathYear);
+  if (deathYear === undefined) errors.deathYear = yearMessage("Death Year");
+  else if (person.ok && deathYear < person.value.birthYear) {
+    errors.deathYear = "Death Year can't be before the birth year";
+  }
+  if (!person.ok || deathYear === undefined || errors.deathYear) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value: { ...person.value, deathYear } };
 }
 
 function parseName(value: unknown): string | null {

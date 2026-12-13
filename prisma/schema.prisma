@@ -27,11 +27,11 @@ model Password {
 
 // Vocabulary follows GLOSSARY.md. Every time-related value is an integer Year.
 
+/// A Scenario's timeline runs at its Moment "Now" through its Moment "Last
+/// Person dies" (see Moment.timeline).
 model Scenario {
   id              String  @id @default(cuid())
   name            String
-  firstYear       Int
-  lastYear        Int
   startingBalance Int
   shared          Boolean @default(false)
 
@@ -54,6 +54,9 @@ model Person {
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String
 
+  /// The Person's death Moment, a source of "Last Person dies".
+  deathMoment Moment?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -73,6 +76,12 @@ model Moment {
   /// Stream editor), deleted once nothing uses it; false for one the user
   /// created on its own, which stays.
   createdForStream Boolean @default(false)
+  /// "now" for the Moment the timeline starts at, "lastPersonDies" for the
+  /// one it runs through (the latest of the death Moments); null otherwise.
+  timeline         String?
+  /// Set for a Person's death Moment: that Person.
+  deathOf          Person? @relation(fields: [deathOfId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  deathOfId        String? @unique
 
   /// A Calculated Moment's sources: Moments with a fixed Year, at least one.
   sources   MomentSource[] @relation("CalculatedMoment")
