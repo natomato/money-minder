@@ -353,7 +353,7 @@ export function setSharing(
 /**
  * A Moment as the Moments panel and the Chart see it. `year` is the resolved
  * Year (null for a Calculated Moment that can't be resolved); `calculation`
- * is null for a Moment with a fixed Year.
+ * is null for a Simple Moment.
  */
 export interface ScenarioMoment {
   id: Moment["id"];
@@ -369,7 +369,7 @@ export interface ScenarioMoment {
 
 /**
  * What the owner sets on a Moment: its name and palette color, and either a
- * fixed Year or a calculation from source Moments.
+ * Year (a Simple Moment) or a calculation from other Moments.
  */
 export type MomentFields = EditedMomentFields & { color: PaletteColor };
 
@@ -395,8 +395,9 @@ export function addMoment(
 /**
  * Renames, recolors, moves or recalculates a Moment. Moving it moves every
  * Stream anchored to it, because their Anchors refer to the Moment, not to
- * its Year. Refused, with a message, when the rules forbid its calculation
- * (see `updateMoment` in the edit module).
+ * its Year. Moments created for a Stream that a new calculation leaves
+ * unused are deleted. Refused, with a message, when the rules forbid its
+ * calculation (see `updateMoment` in the edit module).
  */
 export function updateMoment(
   viewer: Viewer,
@@ -414,9 +415,9 @@ export function updateMoment(
 }
 
 /**
- * Deletes a Moment nothing uses. Refused, listing what uses it, when a
- * Stream or Calculated Moment uses it (see `deleteMoment` in the edit
- * module).
+ * Deletes a Moment nothing uses, and the Moments created for a Stream that
+ * it leaves unused. Refused, listing what uses it, when a Stream or
+ * Calculated Moment uses it (see `deleteMoment` in the edit module).
  */
 export function deleteMoment(
   viewer: Viewer,
@@ -494,9 +495,9 @@ async function saveEdit(
     }
   }
   for (const moment of after.moments) {
-    const sourceIds = moment.calculation?.sourceIds ?? [];
+    const sourceIds = edits.inputIds(moment.calculation);
     const old = momentBefore.get(moment.id);
-    const oldSourceIds = old?.calculation?.sourceIds ?? [];
+    const oldSourceIds = edits.inputIds(old?.calculation ?? null);
     if (old && isDeepStrictEqual(oldSourceIds, sourceIds)) continue;
     await tx.momentSource.deleteMany({
       where: { calculatedMomentId: moment.id },
@@ -552,8 +553,9 @@ async function saveEdit(
 }
 
 /**
- * A Moment's own columns: a fixed Year or a rule (its sources are rows of
- * their own), and what it is to the timeline.
+ * A Moment's own columns: a Simple Moment's Year, or a Calculated Moment's
+ * rule and an Offset Moment's Years (its inputs are rows of their own), and
+ * what it is to the timeline.
  */
 function momentColumns({
   name,
@@ -568,8 +570,12 @@ function momentColumns({
     name,
     color,
     ...(calculation
-      ? { year: null, rule: calculation.rule }
-      : { year, rule: null }),
+      ? {
+          year: null,
+          rule: calculation.rule,
+          offsetYears: calculation.rule === "offset" ? calculation.years : null,
+        }
+      : { year, rule: null, offsetYears: null }),
     createdForStream,
     timeline: timeline ?? null,
     deathOfId: deathOf ?? null,

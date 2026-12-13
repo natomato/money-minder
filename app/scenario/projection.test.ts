@@ -388,7 +388,7 @@ test.each([
   },
 );
 
-describe("Calculated Moments", () => {
+describe("Compared Moments", () => {
   const moments = [
     { id: "alice-dies", year: 2033 },
     { id: "bob-dies", year: 2031 },
@@ -404,7 +404,7 @@ describe("Calculated Moments", () => {
     },
   ];
 
-  test("a Calculated Moment resolves to the earliest or the latest Year of its sources", () => {
+  test("a Compared Moment resolves to the earliest or the latest Year of its Simple Moments", () => {
     const projection = projectScenario(scenario({ moments }));
 
     expect(withoutTimeline(projection.moments)).toEqual([
@@ -415,7 +415,7 @@ describe("Calculated Moments", () => {
     ]);
   });
 
-  test("moving a source Moment moves the Streams anchored to a Calculated Moment", () => {
+  test("moving a source Moment moves the Streams anchored to a Compared Moment", () => {
     const survivorPension = income({
       start: { kind: "moment", momentId: "first-dies", inclusive: true },
       stop: { kind: "moment", momentId: "last-dies", inclusive: true },
@@ -442,7 +442,7 @@ describe("Calculated Moments", () => {
     });
   });
 
-  test("a Calculated Moment with no fixed source has no Year, and Streams anchored to it are Empty Streams", () => {
+  test("a Compared Moment with no Simple source has no Year, and Streams anchored to it are Empty Streams", () => {
     const projection = projectScenario(
       scenario({
         moments: [
@@ -466,6 +466,130 @@ describe("Calculated Moments", () => {
       spanInTimeline: null,
       yearlyAmounts: [0, 0, 0, 0, 0],
     });
+  });
+});
+
+describe("Offset Moments", () => {
+  test("the nursing home covers Bob's last 3 Years and the lifestyle every Year before it (use case 7)", () => {
+    const nursingHome = income({
+      id: "nursing-home",
+      direction: "expense",
+      start: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: true,
+      },
+      stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+    });
+    const lifestyle = income({
+      id: "lifestyle",
+      direction: "expense",
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: false,
+      },
+    });
+
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          ...timeline(2045, 2050),
+          { id: "bob-dies", year: 2050 },
+          { id: "move-to-nursing-home", offsetOf: "bob-dies", years: -2 },
+        ],
+        streams: [nursingHome, lifestyle],
+      }),
+    );
+
+    expect(projection.moments).toContainEqual({
+      id: "move-to-nursing-home",
+      year: 2048,
+    });
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2048,
+      lastYear: 2050,
+      yearlyAmounts: [0, 0, 0, 100, 100, 100],
+    });
+    expect(projection.streams[1]).toMatchObject({
+      firstYear: 2045,
+      lastYear: 2047,
+      yearlyAmounts: [100, 100, 100, 0, 0, 0],
+    });
+  });
+
+  test('an Offset of "Last Person dies" follows whoever dies last (use case 7b)', () => {
+    const moments = (aliceDies: number, bobDies: number) => [
+      { id: "alice-dies", year: aliceDies },
+      { id: "bob-dies", year: bobDies },
+      {
+        id: "move-to-nursing-home",
+        offsetOf: "last-person-dies",
+        years: -2,
+      },
+      {
+        id: "last-person-dies",
+        rule: "latest" as const,
+        sourceIds: ["alice-dies", "bob-dies"],
+      },
+    ];
+    const nursingHome = income({
+      direction: "expense",
+      start: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: true,
+      },
+      stop: { kind: "moment", momentId: "last-person-dies", inclusive: true },
+    });
+
+    const aliceLast = projectScenario(
+      scenario({ moments: moments(2034, 2031), streams: [nursingHome] }),
+    );
+    const bobLast = projectScenario(
+      scenario({ moments: moments(2031, 2033), streams: [nursingHome] }),
+    );
+
+    expect(aliceLast.streams[0].yearlyAmounts).toEqual([0, 0, 100, 100, 100]);
+    // The timeline ends through "Last Person dies" too: 2030 to 2033.
+    expect(bobLast.streams[0].yearlyAmounts).toEqual([0, 100, 100, 100]);
+  });
+
+  test("an Offset Moment counts Years after its input too", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          { id: "move-to-ohio", year: 2030 },
+          { id: "sell-old-house", offsetOf: "move-to-ohio", years: 1 },
+        ],
+      }),
+    );
+
+    expect(withoutTimeline(projection.moments)).toEqual([
+      { id: "move-to-ohio", year: 2030 },
+      { id: "sell-old-house", year: 2031 },
+    ]);
+  });
+
+  test("an Offset Moment of an Offset Moment or of a missing Moment has no Year", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          { id: "retire", year: 2030 },
+          { id: "pension-starts", offsetOf: "retire", years: 1 },
+          { id: "nested", offsetOf: "pension-starts", years: 1 },
+          { id: "orphan", offsetOf: "missing", years: 1 },
+        ],
+      }),
+    );
+
+    expect(withoutTimeline(projection.moments)).toEqual([
+      { id: "retire", year: 2030 },
+      { id: "pension-starts", year: 2031 },
+      { id: "nested", year: null },
+      { id: "orphan", year: null },
+    ]);
   });
 });
 

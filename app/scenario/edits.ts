@@ -6,20 +6,51 @@
 // Vocabulary follows GLOSSARY.md.
 import type {
   Anchor,
-  CalculatedMomentRule,
+  ComparedMomentRule,
   Length,
   MomentInput,
 } from "~/scenario/projection";
 
-/** How a Calculated Moment gets its Year from its sources. */
-export interface MomentCalculation {
-  rule: CalculatedMomentRule;
+/** How a Compared Moment gets its Year: the earliest or latest of Simple Moments. */
+export interface Comparison {
+  rule: ComparedMomentRule;
   sourceIds: string[];
 }
 
 /**
- * A Moment as edits see it: a Moment with a fixed Year (`calculation` null)
- * or a Calculated Moment (`year` null).
+ * How an Offset Moment gets its Year: a signed number of Years (negative
+ * for before) from one Simple or Compared Moment.
+ */
+export interface Offset {
+  rule: "offset";
+  offsetOf: string;
+  years: number;
+}
+
+/** How a Calculated Moment gets its Year from other Moments. */
+export type MomentCalculation = Comparison | Offset;
+
+/** The Moments a Calculated Moment takes its Year from. */
+export function inputIds(calculation: MomentCalculation | null): string[] {
+  if (!calculation) return [];
+  return calculation.rule === "offset"
+    ? [calculation.offsetOf]
+    : calculation.sourceIds;
+}
+
+/** Which of the three layers a Moment is in (ADR-0003). */
+export type MomentLayer = "simple" | "compared" | "offset";
+
+export function layerOf({
+  calculation,
+}: Pick<EditableMoment, "calculation">): MomentLayer {
+  if (!calculation) return "simple";
+  return calculation.rule === "offset" ? "offset" : "compared";
+}
+
+/**
+ * A Moment as edits see it: a Simple Moment (`calculation` null) or a
+ * Calculated Moment (`year` null).
  */
 export interface EditableMoment {
   id: string;
@@ -60,7 +91,7 @@ export interface EditableScenario {
 
 /**
  * What the owner sets on a Moment: its name and palette color, and either a
- * fixed Year or a calculation from source Moments.
+ * Year (a Simple Moment) or a calculation from other Moments.
  */
 export type MomentFields = { name: string; color: string } & (
   | { year: number; calculation?: never }
@@ -105,7 +136,9 @@ export function addMoment(
  * Renames, recolors, moves or recalculates one of the Scenario's Moments.
  * Moving it moves every Stream anchored to it, because their Anchors refer
  * to the Moment, not to its Year. Refused when the rules forbid its
- * calculation (see `calculationProblem`).
+ * calculation (see `calculationProblem`). Moments created for a Stream that
+ * a new calculation leaves unused are deleted (see
+ * `deleteUnusedMomentsCreatedForStreams`).
  */
 export function updateMoment(
   scenario: EditableScenario,
@@ -116,12 +149,12 @@ export function updateMoment(
     timelineProblem(scenario, id, fields) ??
     calculationProblem(scenario, id, fields);
   if (problem) return new Refusal(problem);
-  return {
+  return deleteUnusedMomentsCreatedForStreams({
     ...scenario,
     moments: scenario.moments.map((moment) =>
       moment.id === id ? toEditableMoment(id, fields, moment) : moment,
     ),
-  };
+  });
 }
 
 /**
@@ -140,7 +173,7 @@ function timelineProblem(
   }
   if (moment?.timeline === "lastPersonDies") {
     const deathIds = moments.filter((m) => m.deathOf).map((m) => m.id);
-    const sourceIds = new Set(calculation?.sourceIds);
+    const sourceIds = new Set(inputIds(calculation ?? null));
     const isLatestOfDeaths =
       calculation?.rule === "latest" &&
       sourceIds.size === deathIds.length &&
@@ -154,37 +187,50 @@ function timelineProblem(
 
 /**
  * Why a Moment (`id`, or null for a new one) can't take these fields, or
- * null when it can. A Calculated Moment needs at least one source, and every
- * source must be another Moment of this Scenario with a fixed Year. A Moment
- * that is a source of a Calculated Moment can't become one itself, so they
- * never nest.
+ * null when it can. Moments compose in three fixed layers (ADR-0003): a
+ * Compared Moment compares one or more Simple Moments; an Offset Moment
+ * counts from one Simple or Compared Moment; nothing takes an Offset Moment
+ * as its input. A Moment's inputs are other Moments of this Scenario, and a
+ * Moment that is an input keeps a layer its users can take.
  */
 function calculationProblem(
   { moments }: EditableScenario,
   id: string | null,
-  { calculation }: MomentFields,
+  { name, calculation }: MomentFields,
 ): string | null {
-  if (!calculation) return null;
-  const sourceIds = new Set(calculation.sourceIds);
-  if (sourceIds.size === 0) {
-    return "Choose at least one Moment to calculate from";
-  }
-  if (id !== null && sourceIds.has(id)) {
-    return "A Moment can't be calculated from itself";
-  }
-  const fixedSources = moments.filter(
-    (moment) => sourceIds.has(moment.id) && moment.calculation === null,
-  );
-  if (fixedSources.length !== sourceIds.size) {
-    return "A Moment can be calculated only from Moments with a fixed Year";
+  if (calculation) {
+    const ids = new Set(inputIds(calculation));
+    if (ids.size === 0) return "Choose at least one Moment to calculate from";
+    if (id !== null && ids.has(id)) {
+      return "A Moment can't be calculated from itself";
+    }
+    const inputs = moments.filter((moment) => ids.has(moment.id));
+    if (inputs.length !== ids.size) {
+      return "A Moment can be calculated only from this Scenario's Moments";
+    }
+    const offsetInput = inputs.find((input) => layerOf(input) === "offset");
+    if (offsetInput) {
+      return `${offsetInput.name} is an Offset Moment, and nothing can use an Offset Moment as its input`;
+    }
+    if (
+      calculation.rule !== "offset" &&
+      inputs.some((input) => layerOf(input) !== "simple")
+    ) {
+      return "A Compared Moment compares only Simple Moments";
+    }
   }
   if (id === null) return null;
-  const usedAsSource = moments.some((moment) =>
-    moment.calculation?.sourceIds.includes(id),
+  const layer = layerOf({ calculation: calculation ?? null });
+  const users = moments.filter((moment) =>
+    inputIds(moment.calculation).includes(id),
   );
-  return usedAsSource
-    ? "This Moment is a source of a Calculated Moment, so it keeps a fixed Year"
-    : null;
+  if (layer !== "simple" && users.some((u) => layerOf(u) === "compared")) {
+    return `${name} is compared by a Compared Moment, so it stays a Simple Moment`;
+  }
+  if (layer === "offset" && users.some((u) => layerOf(u) === "offset")) {
+    return `${name} is the input of an Offset Moment, so it can't be an Offset Moment itself`;
+  }
+  return null;
 }
 
 /** A Moment with these fields, keeping what it is to its Scenario (`kept`). */
@@ -430,7 +476,7 @@ export function deletedMoments(
   return before.moments.filter((moment) => !kept.has(moment.id));
 }
 
-/** What uses a Moment: the Streams anchored to it and the Calculated Moments it is a source of. */
+/** What uses a Moment: the Streams anchored to it and the Calculated Moments it is an input of. */
 export interface MomentUses {
   streams: EditableStream[];
   calculatedMoments: EditableMoment[];
@@ -446,18 +492,20 @@ export function usesOfMoment(
       ({ start, stop }) => isAnchoredTo(start, id) || isAnchoredTo(stop, id),
     ),
     calculatedMoments: moments.filter((moment) =>
-      moment.calculation?.sourceIds.includes(id),
+      inputIds(moment.calculation).includes(id),
     ),
   };
 }
 
 /**
  * Deletes a Moment nothing uses. Refused when a Stream is anchored to it or
- * it is a source of a Calculated Moment: the Refusal lists every one, so the
+ * it is an input of a Calculated Moment: the Refusal lists every one, so the
  * owner can change them first. Refused too for "Now" and "Last Person dies",
  * which the timeline needs, and for a death Moment, which goes only with its
- * Person (see `removePerson`). Deleting a Moment the Scenario doesn't have
- * changes nothing.
+ * Person (see `removePerson`). Deleting a Calculated Moment also deletes the
+ * Moments created for a Stream that it leaves unused (see
+ * `deleteUnusedMomentsCreatedForStreams`). Deleting a Moment the Scenario
+ * doesn't have changes nothing.
  */
 export function deleteMoment(
   scenario: EditableScenario,
@@ -487,10 +535,10 @@ export function deleteMoment(
       reasons,
     );
   }
-  return {
+  return deleteUnusedMomentsCreatedForStreams({
     ...scenario,
     moments: scenario.moments.filter((m) => m.id !== id),
-  };
+  });
 }
 
 /** Each use of a Moment, as a refusal lists it ("Stream: Pension"). */
@@ -586,7 +634,9 @@ function withLastPersonDies(
   change: (sourceIds: string[]) => string[],
 ): EditableMoment[] {
   return moments.map((moment) =>
-    moment.timeline === "lastPersonDies" && moment.calculation
+    moment.timeline === "lastPersonDies" &&
+    moment.calculation &&
+    moment.calculation.rule !== "offset"
       ? {
           ...moment,
           calculation: {
@@ -604,7 +654,7 @@ function isAnchoredTo(end: Anchor | Length, id: string) {
 
 /**
  * A Moment as the projection resolves it. One with neither a Year nor a
- * calculation can't be resolved: as a Calculated Moment with no sources it
+ * calculation can't be resolved: as a Compared Moment with no sources it
  * has no Year, and Streams anchored to it are Empty Streams.
  */
 export function toMomentInput({
@@ -612,6 +662,9 @@ export function toMomentInput({
   year,
   calculation,
 }: EditableMoment): MomentInput {
+  if (calculation?.rule === "offset") {
+    return { id, offsetOf: calculation.offsetOf, years: calculation.years };
+  }
   if (calculation) return { id, ...calculation };
   if (year !== null) return { id, year };
   return { id, rule: "earliest", sourceIds: [] };

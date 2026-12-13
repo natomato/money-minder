@@ -41,7 +41,11 @@ function databaseBefore(rows: string) {
     .sort();
   for (const name of earlier) db.exec(migrationSql(name));
   db.exec(rows);
-  db.exec(migrationSql(MIGRATION));
+  // This migration, then every later one, so today's client can read it.
+  const laterOrThis = readdirSync(MIGRATIONS)
+    .filter((name) => /^\d/.test(name) && name >= MIGRATION)
+    .sort();
+  for (const name of laterOrThis) db.exec(migrationSql(name));
   db.close();
   prisma = new PrismaClient({ datasourceUrl: `file:${file}` });
   return prisma;

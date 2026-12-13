@@ -33,32 +33,36 @@ export interface YearSpan {
   lastYear: number;
 }
 
-/** A Moment with a Year of its own. */
-export interface FixedMoment {
+/** A Simple Moment: a Moment with a Year of its own. */
+export interface SimpleMoment {
   id: string;
   year: number;
 }
 
-/** Which of its sources' Years a Calculated Moment takes. */
-export type CalculatedMomentRule = "earliest" | "latest";
+/** Which of its inputs' Years a Compared Moment takes. */
+export type ComparedMomentRule = "earliest" | "latest";
 
 /**
- * A Moment whose Year is the earliest or the latest Year of its sources.
- * Sources are Moments with a fixed Year, so Calculated Moments never nest.
+ * A Compared Moment: its Year is the earliest or the latest Year of its
+ * sources, which are Simple Moments.
  */
-export interface CalculatedMoment {
+export interface ComparedMoment {
   id: string;
-  rule: CalculatedMomentRule;
+  rule: ComparedMomentRule;
   sourceIds: string[];
 }
 
-export type MomentInput = FixedMoment | CalculatedMoment;
-
-export function isCalculatedMoment(
-  moment: MomentInput,
-): moment is CalculatedMoment {
-  return "rule" in moment;
+/**
+ * An Offset Moment: a signed number of Years (negative for before) from one
+ * Simple or Compared Moment.
+ */
+export interface OffsetMoment {
+  id: string;
+  offsetOf: string;
+  years: number;
 }
+
+export type MomentInput = SimpleMoment | ComparedMoment | OffsetMoment;
 
 export interface PersonInput {
   id: string;
@@ -105,7 +109,7 @@ export interface YearProjection {
 
 export interface MomentProjection {
   id: string;
-  /** The Moment's Year; null for a Calculated Moment with no fixed source. */
+  /** The Moment's Year; null for a Calculated Moment that can't be resolved. */
   year: number | null;
 }
 
@@ -183,30 +187,45 @@ export function projectScenario<S extends StreamInput>(
 }
 
 /**
- * Moments resolve before Streams: a fixed Moment's Year is its own; a
- * Calculated Moment's is the earliest or latest Year of its sources. A
- * source that is missing or is itself calculated is ignored, so the result
- * never depends on the order of Moments and can't loop.
+ * Moments resolve before Streams, in three passes (ADR-0003): Simple
+ * Moments have their own Year; a Compared Moment takes the earliest or
+ * latest Year of its Simple sources; an Offset Moment counts its Years from
+ * its Simple or Compared input. An input that is missing or from the wrong
+ * layer is ignored, so the result never depends on the order of Moments and
+ * can't loop.
  */
 export function resolveMoments(moments: MomentInput[]): MomentProjection[] {
-  const fixedYears = new Map<string, number>();
+  const simpleYears = new Map<string, number>();
   for (const moment of moments) {
-    if (!isCalculatedMoment(moment)) fixedYears.set(moment.id, moment.year);
+    if ("year" in moment) simpleYears.set(moment.id, moment.year);
   }
-  return moments.map((moment) => {
-    if (!isCalculatedMoment(moment)) {
-      return { id: moment.id, year: moment.year };
-    }
+  const comparedYears = new Map<string, number | null>();
+  for (const moment of moments) {
+    if (!("rule" in moment)) continue;
     const sourceYears = moment.sourceIds.flatMap((id) => {
-      const year = fixedYears.get(id);
+      const year = simpleYears.get(id);
       return year === undefined ? [] : [year];
     });
-    if (sourceYears.length === 0) return { id: moment.id, year: null };
-    const year =
-      moment.rule === "earliest"
-        ? Math.min(...sourceYears)
-        : Math.max(...sourceYears);
-    return { id: moment.id, year };
+    comparedYears.set(
+      moment.id,
+      sourceYears.length === 0
+        ? null
+        : moment.rule === "earliest"
+          ? Math.min(...sourceYears)
+          : Math.max(...sourceYears),
+    );
+  }
+  return moments.map((moment) => {
+    if ("year" in moment) return { id: moment.id, year: moment.year };
+    if ("rule" in moment) {
+      return { id: moment.id, year: comparedYears.get(moment.id) ?? null };
+    }
+    const inputYear =
+      simpleYears.get(moment.offsetOf) ?? comparedYears.get(moment.offsetOf);
+    return {
+      id: moment.id,
+      year: inputYear == null ? null : inputYear + moment.years,
+    };
   });
 }
 
