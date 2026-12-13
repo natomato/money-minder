@@ -195,7 +195,7 @@ const ROLLBACK = Symbol("not found: roll back");
  * Thrown when a Stream write breaks the rules every Stream must meet (see
  * `streamProblems`). Callers are expected to check first, so this is a bug.
  */
-export class InvalidStreamError extends Error {}
+export class StreamRuleError extends Error {}
 
 /**
  * Adds a Stream to a Scenario. Refused as not found when a Moment it's
@@ -251,7 +251,7 @@ export function deleteStream(
 
 function assertValidStream(fields: StreamFields) {
   const problems = Object.values(streamProblems(fields));
-  if (problems.length > 0) throw new InvalidStreamError(problems.join(". "));
+  if (problems.length > 0) throw new StreamRuleError(problems.join(". "));
 }
 
 /** Whether every Moment the Stream is anchored to is in this Scenario. */
@@ -397,7 +397,7 @@ export function deleteMoment(
       resolveMoments(moments.map(toMomentInput)).map((m) => [m.id, m.year]),
     );
     // A Moment with no Year (a Calculated Moment that can't be resolved)
-    // leaves nothing to keep in place: its Streams are Invalid Streams. Their
+    // leaves nothing to keep in place: its Streams are Empty Streams. Their
     // ends anchored to it still have to let go of it before it's deleted, so
     // they become Year Anchors at the Scenario's first Year.
     const year =
@@ -715,7 +715,7 @@ function toCalculation(moment: MomentRecord): MomentCalculation | null {
 
 // A stored Moment with neither a Year nor a rule can't be resolved: as a
 // Calculated Moment with no sources it has no Year, and Streams anchored to
-// it are Invalid Streams.
+// it are Empty Streams.
 function toMomentInput(moment: MomentRecord): MomentInput {
   const calculation = toCalculation(moment);
   if (calculation) return { id: moment.id, ...calculation };
@@ -724,7 +724,7 @@ function toMomentInput(moment: MomentRecord): MomentInput {
 }
 
 // A start or stop that can't be resolved: the projection reports a missing
-// Moment as an Invalid Stream, which is what a stored start or stop with a
+// Moment as an Empty Stream, which is what a stored start or stop with a
 // missing value should be.
 const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
 

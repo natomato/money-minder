@@ -68,13 +68,15 @@ export interface ScenarioInput<S extends StreamInput = StreamInput> {
 
 export interface StreamProjection<S extends StreamInput = StreamInput> {
   stream: S;
-  /** The resolved first and last Year; null when they can't be resolved. */
+  /**
+   * The resolved first and last Year; null when they can't be resolved. A
+   * last Year before the first makes an Empty Stream.
+   */
   firstYear: number | null;
   lastYear: number | null;
-  isInvalid: boolean;
   /**
    * The part of the Stream that falls within the timeline; null for an
-   * Invalid Stream or one entirely outside the timeline.
+   * Empty Stream or one entirely outside the timeline.
    */
   spanInTimeline: YearSpan | null;
   /** One amount per Year of the timeline, aligned with `years`. */
@@ -120,16 +122,16 @@ export function projectScenario<S extends StreamInput>(
     const resolved = resolveYears(stream, momentYears);
     const firstYear = resolved?.firstYear ?? null;
     const lastYear = resolved?.lastYear ?? null;
-    const isInvalid =
-      firstYear === null || lastYear === null || lastYear < firstYear;
-    const spanInTimeline = isInvalid
-      ? null
-      : clipToTimeline({ firstYear, lastYear }, scenario);
+    // An Empty Stream (stops before it starts, or can't be resolved) has no
+    // span, so it adds nothing.
+    const spanInTimeline =
+      firstYear === null || lastYear === null || lastYear < firstYear
+        ? null
+        : clipToTimeline({ firstYear, lastYear }, scenario);
     return {
       stream,
       firstYear,
       lastYear,
-      isInvalid,
       spanInTimeline,
       yearlyAmounts: years.map((year) =>
         spanInTimeline &&
