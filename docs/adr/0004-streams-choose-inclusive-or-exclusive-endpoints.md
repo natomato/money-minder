@@ -8,6 +8,13 @@ Each Endpoint set by a Moment says whether the Stream includes that Moment's Yea
 
 The code still always includes a stop's own Year; it will follow.
 
+## Examples
+
+- "We keep our current house, then move into the duplex." Duplex living is at "Move into duplex" (2031); Current living runs until it. 2031 counts once, as Duplex living ([use case 5](../design/anchoring-streams.md#5-lifestyle-phases-in-sequence)).
+- "After the first of us dies, household costs drop." Together runs through "First Person dies"; Solo living starts after it. The Year of the first death counts once, as Together ([use case 11](../design/anchoring-streams.md#11-living-alone-after-the-first-death)).
+- "My salary pays through the Year I retire, and the pension starts that same Year." The salary runs through "Retire" and the user sets the pension to at "Retire", so that Year is in both Streams, as meant.
+- "Home nursing from 2033, then a nursing home until Bob dies." See the handover rule under Consequences ([use case 6](../design/anchoring-streams.md#6-home-nurse-then-nursing-home)).
+
 ## Considered options
 
 - **Always inclusive, with a "1 Year before" Moment for each handover** (the earlier model): a Moment only one Stream uses for every handover, and none at all at a Compared Moment under the earlier layer rule.
@@ -16,4 +23,6 @@ The code still always includes a stop's own Year; it will follow.
 
 ## Consequences
 
-A Length counts from the resolved Year: a Length of 3 starting after a Moment in 2030 covers 2031 to 2033. Whichever Stream links to a shared Moment first keeps its Year by default, so the user may need to flip both Streams to move it.
+A Length counts from the resolved Year: a Length of 3 starting after a Moment in 2030 covers 2031 to 2033.
+
+At a handover, the shared Moment's Year goes by default to the Stream that linked to it first. In use case 6, home nursing creates "Bob moves to nursing home" (say 2040) and runs through it; the nursing home, linked second, defaults to after it. So 2040 counts as home nursing. To count 2040 as the nursing home instead, the user changes both Streams: home nursing to until, and the nursing home to at. Changing only one Stream leaves 2040 in neither Stream (until and after) or in both (through and at).
