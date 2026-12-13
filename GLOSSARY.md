@@ -51,7 +51,7 @@ A Moment whose Year comes from other Moments, so it moves whenever they do: a Co
 _Avoid_: Derived moment, combined moment
 
 **Compared Moment**:
-A Calculated Moment whose Year is the earliest or the latest of two or more Simple Moments (e.g. "First Person dies" is the earliest of "Alice dies" and "Bob dies").
+A Calculated Moment whose Year is the earliest or the latest of one or more Simple Moments (e.g. "First Person dies" is the earliest of "Alice dies" and "Bob dies").
 _Avoid_: Min/max moment
 
 **Offset Moment**:

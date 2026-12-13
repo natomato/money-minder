@@ -1,6 +1,6 @@
 // A Moment's marker, wherever a Moment is drawn (the Moments panel, the Year
 // axis, a Stream's end anchored to it): a filled dot in its color for a
-// Moment with a fixed Year, an open circle in its color for a Calculated
+// Simple Moment, an open circle in its color for a Calculated
 // Moment.
 import type { HTMLAttributes } from "react";
 

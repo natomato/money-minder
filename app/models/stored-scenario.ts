@@ -58,12 +58,22 @@ export function toScenarioInput(
 
 type MomentRecord = Moment & { sources: { sourceMomentId: Moment["id"] }[] };
 
+/**
+ * A stored Moment's calculation: null for a Simple Moment. An Offset Moment
+ * whose source or Years are missing gets an input no Moment has, so it can't
+ * be resolved.
+ */
 export function toCalculation(moment: MomentRecord): MomentCalculation | null {
+  const sourceIds = moment.sources.map((source) => source.sourceMomentId);
+  if (moment.rule === "offset") {
+    return {
+      rule: "offset",
+      offsetOf: moment.offsetYears === null ? "" : (sourceIds[0] ?? ""),
+      years: moment.offsetYears ?? 0,
+    };
+  }
   if (moment.rule !== "earliest" && moment.rule !== "latest") return null;
-  return {
-    rule: moment.rule,
-    sourceIds: moment.sources.map((source) => source.sourceMomentId),
-  };
+  return { rule: moment.rule, sourceIds };
 }
 
 export function toEditableMoment(moment: MomentRecord): EditableMoment {

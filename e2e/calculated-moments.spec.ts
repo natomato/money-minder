@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { prisma } from "~/db.server";
+
 import {
   createScenarioWithCalculatedMoment,
   createScenarioWithMoment,
@@ -170,14 +172,22 @@ test.describe("Calculated Moments", () => {
     };
     const calculation = { name: "Later", color: "RED", rule: "latest" };
 
+    const offset = {
+      name: "Sooner",
+      color: "RED",
+      rule: "offset",
+      offsetYears: "2",
+      offsetDirection: "before",
+    };
+
     const refusals: [Record<string, string | string[]>, RegExp][] = [
       [
         { intent: "add", ...calculation, sourceId: calculated.id },
-        /only from Moments with a fixed Year/,
+        /compares only Simple Moments/,
       ],
       [
         { intent: "add", ...calculation, sourceId: [bob, "no-such-moment"] },
-        /only from Moments with a fixed Year/,
+        /only from this Scenario's Moments/,
       ],
       [
         { intent: "update", momentId: bob, ...calculation, sourceId: bob },
@@ -185,14 +195,108 @@ test.describe("Calculated Moments", () => {
       ],
       [
         { intent: "update", momentId: alice, ...calculation, sourceId: bob },
-        /source of a Calculated Moment/,
+        /compared by a Compared Moment/,
       ],
       [{ intent: "add", ...calculation }, /at least one Moment/],
+      [{ intent: "add", ...offset, sourceId: [bob, alice] }, /from one Moment/],
+      [{ intent: "add", ...offset, offsetYears: "-1", sourceId: bob }, /0 to/],
     ];
     for (const [form, message] of refusals) {
       const response = await post(form);
       expect(response.status(), JSON.stringify(form)).toBe(400);
       expect(await response.text()).toMatch(message);
     }
+  });
+});
+
+test.describe("Offset Moments", () => {
+  let email: string;
+
+  test.beforeEach(async ({ context }) => {
+    email = testEmail();
+    await loginAsNewUser(context, email);
+  });
+
+  test.afterEach(async () => {
+    await deleteUserByEmail(email);
+  });
+
+  test("a Stream anchored to an Offset Moment moves when the Offset Moment's input moves", async ({
+    page,
+  }) => {
+    const { scenario, stream } = await createScenarioWithMoment(email);
+    await page.goto(`/scenarios/${scenario.id}`);
+    await page.waitForLoadState("networkidle");
+
+    const add = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("form", { name: "Add a Moment" });
+    await add.getByLabel("Name").fill("Pension starts");
+    await add.getByLabel("Rule").selectOption("offset");
+    await add.getByLabel("Number of Years").fill("1");
+    await add.getByLabel("Before or after").selectOption("after");
+    await add.getByLabel("Counted from").selectOption({ label: "Bob retires" });
+    await add.getByRole("button", { name: "Add Moment" }).click();
+
+    const row = momentRow(page, "Pension starts");
+    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2028");
+    await expect(row).toContainText("1 Year after Bob retires");
+
+    await page.goto(`/scenarios/${scenario.id}/streams/${stream.id}`);
+    await page.waitForLoadState("networkidle");
+    const editor = page.getByRole("region", { name: "Stream editor" });
+    await editor
+      .getByLabel("Start Moment")
+      .selectOption({ label: "Pension starts (calculated: 2028)" });
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor.getByRole("status")).toContainText("Saved");
+    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
+
+    const bob = momentRow(page, "Bob retires");
+    await bob.getByLabel("Year").fill("2025");
+    await bob.getByLabel("Year").press("Enter");
+
+    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2026");
+    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2026);
+  });
+
+  test("deleting an Offset Moment deletes the Moment created for a Stream it was the last use of, and says so", async ({
+    page,
+  }) => {
+    const { scenario, stream } = await createScenarioWithMoment(email);
+    // "Pension stops" was created for the Pension; once the Pension runs for
+    // a Length instead, only the Offset Moment "Pension review" uses it.
+    const pensionStops = await prisma.moment.findFirstOrThrow({
+      where: { scenarioId: scenario.id, name: "Pension stops" },
+    });
+    await prisma.moment.create({
+      data: {
+        scenarioId: scenario.id,
+        name: "Pension review",
+        color: "SKY_BLUE",
+        rule: "offset",
+        offsetYears: -1,
+        sources: { create: [{ sourceMomentId: pensionStops.id }] },
+      },
+    });
+    await prisma.stream.update({
+      where: { id: stream.id },
+      data: { stopKind: "length", stopMomentId: null, stopLength: 3 },
+    });
+    await page.goto(`/scenarios/${scenario.id}`);
+    await page.waitForLoadState("networkidle");
+
+    await expect(momentRow(page, "Pension review")).toContainText(
+      "1 Year before Pension stops",
+    );
+    await momentRow(page, "Pension review")
+      .getByRole("button", { name: "Delete" })
+      .click();
+
+    const moments = page.getByRole("region", { name: "Moments" });
+    await expect(moments.getByRole("status")).toContainText('"Pension stops"');
+    await expect(moments.getByRole("status")).toContainText('"Pension review"');
+    await expect(momentRow(page, "Pension stops")).toHaveCount(0);
+    await expect(momentRow(page, "Bob retires")).toBeVisible();
   });
 });

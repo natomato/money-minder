@@ -42,6 +42,17 @@ function compared(
   };
 }
 
+function offset(id: string, offsetOf: string, years: number): EditableMoment {
+  return {
+    id,
+    name: id,
+    color: "green",
+    year: null,
+    calculation: { rule: "offset", offsetOf, years },
+    createdForStream: false,
+  };
+}
+
 function stream(overrides: Partial<EditableStream> = {}): EditableStream {
   return {
     id: "pension",
@@ -118,24 +129,6 @@ test("a Moment can't be calculated from itself", () => {
   );
 });
 
-test("a Moment can't be calculated from a Calculated Moment", () => {
-  const result = addMoment(
-    scenario({ moments: [aliceDies, bobDies, firstDies] }),
-    {
-      id: "move-to-nursing-home",
-      name: "Move to nursing home",
-      color: "green",
-      calculation: { rule: "latest", sourceIds: ["first-dies", "bob-dies"] },
-    },
-  );
-
-  expect(result).toEqual(
-    new Refusal(
-      "A Moment can be calculated only from Moments with a fixed Year",
-    ),
-  );
-});
-
 test("a Moment can't be calculated from a Moment the Scenario doesn't have", () => {
   const result = addMoment(scenario({ moments: [aliceDies] }), {
     id: "first-dies",
@@ -145,13 +138,11 @@ test("a Moment can't be calculated from a Moment the Scenario doesn't have", () 
   });
 
   expect(result).toEqual(
-    new Refusal(
-      "A Moment can be calculated only from Moments with a fixed Year",
-    ),
+    new Refusal("A Moment can be calculated only from this Scenario's Moments"),
   );
 });
 
-test("a source of a Calculated Moment keeps a fixed Year", () => {
+test("a Simple Moment that a Compared Moment compares stays a Simple Moment", () => {
   const retire = simple("retire", 2040);
   const result = updateMoment(
     scenario({ moments: [aliceDies, bobDies, retire, firstDies] }),
@@ -165,12 +156,12 @@ test("a source of a Calculated Moment keeps a fixed Year", () => {
 
   expect(result).toEqual(
     new Refusal(
-      "This Moment is a source of a Calculated Moment, so it keeps a fixed Year",
+      "Bob dies is compared by a Compared Moment, so it stays a Simple Moment",
     ),
   );
 });
 
-test("a source of a Calculated Moment can move to another Year", () => {
+test("a Simple Moment that a Compared Moment compares can move to another Year", () => {
   const result = updateMoment(
     scenario({ moments: [aliceDies, bobDies, firstDies] }),
     "bob-dies",
@@ -197,10 +188,8 @@ test("a source of a Calculated Moment can move to another Year", () => {
 
 test("deleting a Moment in use is refused, listing the Streams and Calculated Moments that use it (use case 20)", () => {
   const moveToOhio = { ...simple("move-to-ohio", 2030), name: "Move to Ohio" };
-  // 1 Year after "Move to Ohio" once Offset Moments exist; for now a
-  // Calculated Moment with "Move to Ohio" as its only source.
   const sellOldHouse = {
-    ...compared("sell-old-house", "latest", ["move-to-ohio"]),
+    ...offset("sell-old-house", "move-to-ohio", 1),
     name: "Sell the old house",
   };
   const alicesJob = stream({
@@ -256,7 +245,7 @@ test("a Moment nothing uses can be deleted", () => {
   expect(result).toEqual(scenario({ moments: [bobDies], streams: [pension] }));
 });
 
-test("a Calculated Moment nothing uses can be deleted, leaving its sources", () => {
+test("a Calculated Moment nothing uses can be deleted, leaving its inputs", () => {
   const result = deleteMoment(
     scenario({ moments: [aliceDies, bobDies, firstDies] }),
     "first-dies",
@@ -271,7 +260,7 @@ test("deleting a Moment the Scenario doesn't have changes nothing", () => {
   expect(deleteMoment(before, "carol-dies")).toEqual(before);
 });
 
-test("the uses of a Moment are the Streams anchored to it and the Calculated Moments it is a source of", () => {
+test("the uses of a Moment are the Streams anchored to it and the Calculated Moments it is an input of", () => {
   const pension = stream({ stop: { kind: "moment", momentId: "bob-dies" } });
   const salary = stream({ id: "salary", name: "Salary" });
 
@@ -503,4 +492,268 @@ test("tidying up repeats, so a Moment created for a Stream goes with the Calcula
 
   expect(after).toEqual(scenario({ moments: [bobDies] }));
   expect(deletedMoments(before, after)).toEqual([sellCamper, lastUse]);
+});
+
+describe("Compared and Offset Moments", () => {
+  test("an Offset Moment can be added, N Years before or after one Simple or Compared Moment", () => {
+    const lastDies = compared("last-dies", "latest", [
+      "alice-dies",
+      "bob-dies",
+    ]);
+
+    const result = addMoment(
+      scenario({ moments: [aliceDies, bobDies, lastDies] }),
+      {
+        id: "move-to-nursing-home",
+        name: "Move to nursing home",
+        color: "green",
+        calculation: { rule: "offset", offsetOf: "last-dies", years: -2 },
+      },
+    );
+
+    expect(result).toEqual(
+      scenario({
+        moments: [
+          aliceDies,
+          bobDies,
+          lastDies,
+          {
+            id: "move-to-nursing-home",
+            name: "Move to nursing home",
+            color: "green",
+            year: null,
+            calculation: { rule: "offset", offsetOf: "last-dies", years: -2 },
+            createdForStream: false,
+          },
+        ],
+      }),
+    );
+  });
+
+  test('a Compared Moment can compare a single Simple Moment, so "Last Person dies" works for a Household of one', () => {
+    const result = addMoment(scenario({ moments: [aliceDies] }), {
+      id: "last-dies",
+      name: "Last Person dies",
+      color: "red",
+      calculation: { rule: "latest", sourceIds: ["alice-dies"] },
+    });
+
+    expect(result).not.toBeInstanceOf(Refusal);
+  });
+
+  test("a Compared Moment taking an Offset Moment is refused: two Moments defined from each other (use case 12)", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const bobTurns65 = {
+      ...simple("bob-turns-65", 2038),
+      name: "Bob turns 65",
+    };
+    const mortgagePaidOff = {
+      ...offset("mortgage-paid-off", "retire", -3),
+      name: "Mortgage paid off",
+    };
+    const before = scenario({
+      moments: [retire, bobTurns65, mortgagePaidOff],
+    });
+
+    const result = updateMoment(before, "retire", {
+      name: "Retire",
+      color: "blue",
+      calculation: {
+        rule: "latest",
+        sourceIds: ["bob-turns-65", "mortgage-paid-off"],
+      },
+    });
+
+    expect(result).toEqual(
+      new Refusal(
+        "Mortgage paid off is an Offset Moment, and nothing can use an Offset Moment as its input",
+      ),
+    );
+  });
+
+  test("an Offset Moment taking an Offset Moment is refused", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const pensionStarts = {
+      ...offset("pension-starts", "retire", 1),
+      name: "Pension starts",
+    };
+
+    const result = addMoment(scenario({ moments: [retire, pensionStarts] }), {
+      id: "pension-review",
+      name: "Pension review",
+      color: "green",
+      calculation: { rule: "offset", offsetOf: "pension-starts", years: 5 },
+    });
+
+    expect(result).toEqual(
+      new Refusal(
+        "Pension starts is an Offset Moment, and nothing can use an Offset Moment as its input",
+      ),
+    );
+  });
+
+  test("a Compared Moment taking a Compared Moment is refused", () => {
+    const result = addMoment(
+      scenario({ moments: [aliceDies, bobDies, firstDies] }),
+      {
+        id: "later",
+        name: "Later",
+        color: "green",
+        calculation: { rule: "latest", sourceIds: ["first-dies", "bob-dies"] },
+      },
+    );
+
+    expect(result).toEqual(
+      new Refusal("A Compared Moment compares only Simple Moments"),
+    );
+  });
+
+  test("an Offset Moment of a Moment the Scenario doesn't have, or of itself, is refused", () => {
+    const before = scenario({ moments: [aliceDies] });
+
+    expect(
+      addMoment(before, {
+        id: "later",
+        name: "Later",
+        color: "green",
+        calculation: { rule: "offset", offsetOf: "carol-dies", years: 1 },
+      }),
+    ).toEqual(
+      new Refusal(
+        "A Moment can be calculated only from this Scenario's Moments",
+      ),
+    );
+    expect(
+      updateMoment(before, "alice-dies", {
+        name: "Alice dies",
+        color: "blue",
+        calculation: { rule: "offset", offsetOf: "alice-dies", years: 1 },
+      }),
+    ).toEqual(new Refusal("A Moment can't be calculated from itself"));
+  });
+
+  test("the input of an Offset Moment can't become an Offset Moment itself", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const pensionStarts = offset("pension-starts", "retire", 1);
+
+    const result = updateMoment(
+      scenario({ moments: [aliceDies, retire, pensionStarts] }),
+      "retire",
+      {
+        name: "Retire",
+        color: "blue",
+        calculation: { rule: "offset", offsetOf: "alice-dies", years: -5 },
+      },
+    );
+
+    expect(result).toEqual(
+      new Refusal(
+        "Retire is the input of an Offset Moment, so it can't be an Offset Moment itself",
+      ),
+    );
+  });
+
+  test("the input of an Offset Moment can become a Compared Moment", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const pensionStarts = offset("pension-starts", "retire", 1);
+
+    const result = updateMoment(
+      scenario({ moments: [aliceDies, bobDies, retire, pensionStarts] }),
+      "retire",
+      {
+        name: "Retire",
+        color: "blue",
+        calculation: { rule: "latest", sourceIds: ["alice-dies", "bob-dies"] },
+      },
+    );
+
+    expect(result).not.toBeInstanceOf(Refusal);
+  });
+
+  test("an Offset Moment is one of the uses of its input", () => {
+    const sellOldHouse = offset("sell-old-house", "bob-dies", 1);
+
+    expect(
+      usesOfMoment(scenario({ moments: [bobDies, sellOldHouse] }), "bob-dies"),
+    ).toEqual({ streams: [], calculatedMoments: [sellOldHouse] });
+  });
+
+  test('dropping the camper deletes "Sell camper" and then "Buy camper", and lists both (use case 23, step 5)', () => {
+    const buyCamper = createdForStream("buy-camper", "Buy camper", 2029);
+    const sellCamper = {
+      ...offset("sell-camper", "buy-camper", 10),
+      name: "Sell camper",
+      createdForStream: true,
+    };
+    const camperInsurance = stream({
+      id: "camper-insurance",
+      name: "Camper insurance",
+      start: { kind: "moment", momentId: "buy-camper" },
+      stop: { kind: "moment", momentId: "sell-camper" },
+    });
+    const camperPurchase = stream({
+      id: "camper-purchase",
+      name: "Camper purchase",
+      start: { kind: "moment", momentId: "buy-camper" },
+      stop: { kind: "length", years: 1 },
+    });
+    const before = scenario({
+      moments: [bobDies, buyCamper, sellCamper],
+      streams: [camperPurchase, camperInsurance],
+    });
+
+    const purchaseGone = deleteStream(
+      before,
+      "camper-purchase",
+    ) as EditableScenario;
+    const after = deleteStream(
+      purchaseGone,
+      "camper-insurance",
+    ) as EditableScenario;
+
+    expect(deletedMoments(before, purchaseGone)).toEqual([]);
+    expect(after).toEqual(scenario({ moments: [bobDies] }));
+    expect(deletedMoments(purchaseGone, after).map((m) => m.name)).toEqual([
+      "Buy camper",
+      "Sell camper",
+    ]);
+  });
+
+  test("deleting a Calculated Moment deletes the Moment created for a Stream it leaves unused", () => {
+    const buyCamper = createdForStream("buy-camper", "Buy camper", 2029);
+    const sellCamper = offset("sell-camper", "buy-camper", 10);
+    const before = scenario({ moments: [bobDies, buyCamper, sellCamper] });
+
+    const after = deleteMoment(before, "sell-camper") as EditableScenario;
+
+    expect(after).toEqual(scenario({ moments: [bobDies] }));
+    expect(deletedMoments(before, after)).toEqual([buyCamper, sellCamper]);
+  });
+
+  test("changing an Offset Moment's input deletes the Moment created for a Stream it leaves unused", () => {
+    const buyCamper = createdForStream("buy-camper", "Buy camper", 2029);
+    const sellCamper = offset("sell-camper", "buy-camper", 10);
+
+    const after = updateMoment(
+      scenario({ moments: [bobDies, buyCamper, sellCamper] }),
+      "sell-camper",
+      {
+        name: "sell-camper",
+        color: "green",
+        calculation: { rule: "offset", offsetOf: "bob-dies", years: -1 },
+      },
+    );
+
+    expect(after).toEqual(
+      scenario({
+        moments: [
+          bobDies,
+          {
+            ...sellCamper,
+            calculation: { rule: "offset", offsetOf: "bob-dies", years: -1 },
+          },
+        ],
+      }),
+    );
+  });
 });

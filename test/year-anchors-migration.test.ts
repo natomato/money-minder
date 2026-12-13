@@ -75,7 +75,11 @@ test("a Scenario stored with Year Anchors has the same Balance in every Year aft
     insertStream.run(id, id, direction, amount, ...ends);
   }
 
-  db.exec(migrationSql(MIGRATION));
+  // This migration, then every later one, so today's client can read it.
+  const laterOrThis = readdirSync(MIGRATIONS)
+    .filter((name) => /^\d/.test(name) && name >= MIGRATION)
+    .sort();
+  for (const name of laterOrThis) db.exec(migrationSql(name));
   db.close();
 
   prisma = new PrismaClient({ datasourceUrl: `file:${file}` });
