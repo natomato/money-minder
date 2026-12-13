@@ -2,21 +2,17 @@
 // filled for a Moment with a fixed Year, an open circle for a Calculated
 // Moment.
 import { chartColumns } from "~/chart/columns";
-import type { PaletteColor } from "~/utils/palette";
-import {
-  PALETTE_BORDER_CLASSES,
-  PALETTE_CLASSES,
-  paletteColor,
-} from "~/utils/palette";
+import { MomentMarker } from "~/components/moment-marker";
+import type { ScenarioMoment } from "~/models/scenario.server";
 
-export interface ChartMoment {
-  id: string;
-  name: string;
-  color: string;
-  /** Null for a Calculated Moment that can't be resolved; it isn't drawn. */
-  year: number | null;
-  isCalculated: boolean;
-}
+/**
+ * A Moment as the Chart draws it. One whose `year` is null (a Calculated
+ * Moment that can't be resolved) isn't drawn.
+ */
+export type ChartMoment = Pick<
+  ScenarioMoment,
+  "id" | "name" | "color" | "year" | "calculation"
+>;
 
 const MQ = {
   TINY_MAX: 380,
@@ -78,7 +74,15 @@ export function YearAxis({
             {moments
               .filter((moment) => moment.year === year)
               .map((moment) => (
-                <MomentDot key={moment.id} moment={moment} />
+                <MomentMarker
+                  key={moment.id}
+                  moment={moment}
+                  role="img"
+                  aria-label={`${moment.name}, ${moment.year}`}
+                  title={`${moment.name}, ${moment.year}`}
+                  data-moment-id={moment.id}
+                  className="size-3.5"
+                />
               ))}
           </span>
           {labelled.has(year) ? (
@@ -89,26 +93,5 @@ export function YearAxis({
         </li>
       ))}
     </ol>
-  );
-}
-
-function MomentDot({ moment }: { moment: ChartMoment }) {
-  const color: PaletteColor = paletteColor(
-    moment.color,
-    `Moment ${moment.name}`,
-  );
-  return (
-    <span
-      role="img"
-      aria-label={`${moment.name}, ${moment.year}`}
-      title={`${moment.name}, ${moment.year}`}
-      data-moment-id={moment.id}
-      data-calculated={moment.isCalculated || undefined}
-      className={`size-3.5 rounded-full border-2 ${
-        moment.isCalculated
-          ? `bg-white ${PALETTE_BORDER_CLASSES[color]}`
-          : `border-white ${PALETTE_CLASSES[color]}`
-      }`}
-    />
   );
 }

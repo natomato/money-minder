@@ -9,7 +9,7 @@ import { Form, useOutletContext } from "react-router";
 import type { Anchor, Length, StreamInput } from "~/scenario/projection";
 import type { StreamErrors } from "~/scenario/stream-form";
 import { parseAmountPerYear, parseStartOrStop } from "~/scenario/stream-form";
-import { PALETTE } from "~/utils/palette";
+import { PALETTE_COLORS } from "~/utils/palette";
 
 /** A Stream as the editor currently shows it, for the Chart to preview. */
 export interface StreamDraft {
@@ -130,10 +130,10 @@ export function StreamEditor({
             Color
             <select
               name="color"
-              defaultValue={stream?.color ?? PALETTE.SKY_BLUE}
+              defaultValue={stream?.color ?? "SKY_BLUE"}
               className={INPUT}
             >
-              {Object.keys(PALETTE).map((color) => (
+              {PALETTE_COLORS.map((color) => (
                 <option key={color} value={color}>
                   {color.toLowerCase().replace("_", " ")}
                 </option>

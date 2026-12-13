@@ -20,6 +20,8 @@ import type {
 import { projectScenario, resolveMoments } from "~/scenario/projection";
 import type { StreamFields } from "~/scenario/stream-form";
 import { streamProblems } from "~/scenario/stream-form";
+import type { PaletteColor } from "~/utils/palette";
+import { paletteColor } from "~/utils/palette";
 
 const SCENARIO_INCLUDE = {
   people: { orderBy: { createdAt: "asc" } },
@@ -63,12 +65,12 @@ export type Loaded<T> = Found<T> | NotFound;
 export const NOT_FOUND: NotFound = { found: false };
 
 /** A Scenario with its projection, or not found. */
-export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
+export async function loadScenario(viewer: Viewer, id: Scenario["id"]) {
   const record = await prisma.scenario.findUnique({
     where: { id },
     include: SCENARIO_INCLUDE,
   });
-  const access = accessTo(record, viewer);
+  const access = accessTo(viewer, record);
   if (!record || !access.found) return NOT_FOUND;
   const projection = projectScenario(toScenarioInput(record));
   const resolvedYears = new Map(projection.moments.map((m) => [m.id, m.year]));
@@ -84,7 +86,7 @@ export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
     moments: record.moments.map((moment): ScenarioMoment => ({
       id: moment.id,
       name: moment.name,
-      color: moment.color,
+      color: paletteColor(moment.color, `Moment ${moment.name}`),
       year: resolvedYears.get(moment.id) ?? null,
       calculation: toCalculation(moment),
     })),
@@ -94,15 +96,11 @@ export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
 
 /** One of a Scenario's Streams with its start and stop Moments, or not found. */
 export async function loadStream(
+  viewer: Viewer,
   scenarioId: Scenario["id"],
   streamId: Stream["id"],
-  viewer: Viewer,
 ) {
-  const scenario = await prisma.scenario.findUnique({
-    where: { id: scenarioId },
-    select: { ownerId: true, shared: true },
-  });
-  const access = accessTo(scenario, viewer);
+  const access = await scenarioAccess(viewer, scenarioId);
   if (!access.found) return NOT_FOUND;
   const stream = await prisma.stream.findFirst({
     where: { id: streamId, scenarioId },
@@ -124,7 +122,7 @@ export async function scenarioAccess(
     where: { id: scenarioId },
     select: { ownerId: true, shared: true },
   });
-  return accessTo(scenario, viewer);
+  return accessTo(viewer, scenario);
 }
 
 /**
@@ -159,8 +157,8 @@ export function listScenariosOwnedBy(ownerId: User["id"]) {
  * Returns the change's result (that Refusal included), or not found.
  */
 export async function changeScenario<T>(
-  scenarioId: Scenario["id"],
   viewer: Viewer,
+  scenarioId: Scenario["id"],
   change: (tx: Prisma.TransactionClient) => Promise<T | NotFound>,
 ): Promise<Loaded<T>> {
   if (viewer === undefined) return NOT_FOUND;
@@ -209,7 +207,7 @@ export function addStream(
   fields: StreamFields,
 ) {
   assertValidStream(fields);
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
     return tx.stream.create({
       data: { ...streamColumns(fields), scenarioId },
@@ -229,7 +227,7 @@ export function updateStream(
   fields: StreamFields,
 ) {
   assertValidStream(fields);
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     if (!(await momentsAreIn(tx, scenarioId, fields))) return NOT_FOUND;
     const { count } = await tx.stream.updateMany({
       where: { id, scenarioId },
@@ -245,7 +243,7 @@ export function deleteStream(
   scenarioId: Scenario["id"],
   id: Stream["id"],
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const { count } = await tx.stream.deleteMany({ where: { id, scenarioId } });
     return count > 0 ? null : NOT_FOUND;
   });
@@ -298,7 +296,7 @@ export function setSharing(
   scenarioId: Scenario["id"],
   shared: Scenario["shared"],
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     await tx.scenario.update({ where: { id: scenarioId }, data: { shared } });
     return null;
   });
@@ -318,7 +316,7 @@ export interface MomentCalculation {
 export interface ScenarioMoment {
   id: Moment["id"];
   name: string;
-  color: string;
+  color: PaletteColor;
   year: number | null;
   calculation: MomentCalculation | null;
 }
@@ -327,8 +325,7 @@ export interface ScenarioMoment {
  * What the owner sets on a Moment: its name and palette color, and either a
  * fixed Year or a calculation from source Moments.
  */
-export type MomentFields = Pick<Moment, "name" | "color"> &
-  (
+export type MomentFields = Pick<Moment, "name"> & { color: PaletteColor } & (
     | { year: number; calculation?: never }
     | { year?: never; calculation: MomentCalculation }
   );
@@ -342,7 +339,7 @@ export function addMoment(
   scenarioId: Scenario["id"],
   fields: MomentFields,
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const problem = await calculationProblem(tx, scenarioId, null, fields);
     if (problem) return new Refusal(problem);
     const moment = await tx.moment.create({
@@ -365,7 +362,7 @@ export function updateMoment(
   id: Moment["id"],
   fields: MomentFields,
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const problem = await calculationProblem(tx, scenarioId, id, fields);
     if (problem) return new Refusal(problem);
     const { count } = await tx.moment.updateMany({
@@ -390,7 +387,7 @@ export function deleteMoment(
   scenarioId: Scenario["id"],
   id: Moment["id"],
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const moments = await tx.moment.findMany({
       where: { scenarioId },
       include: { sources: true },
@@ -535,7 +532,7 @@ export async function branchScenario(
       where: { id: sourceId },
       include: SCENARIO_INCLUDE,
     });
-    if (!source || !accessTo(source, viewer).found) return NOT_FOUND;
+    if (!source || !accessTo(viewer, source).found) return NOT_FOUND;
 
     const branch = await tx.scenario.create({
       data: {
@@ -614,7 +611,7 @@ export function changeScenarioDetails(
   scenarioId: Scenario["id"],
   details: ScenarioDetails,
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     await tx.scenario.update({ where: { id: scenarioId }, data: details });
     return null;
   });
@@ -626,7 +623,7 @@ export function addPerson(
   scenarioId: Scenario["id"],
   person: PersonDetails,
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     await tx.person.create({ data: { ...person, scenarioId } });
     return null;
   });
@@ -639,7 +636,7 @@ export function updatePerson(
   personId: Person["id"],
   person: PersonDetails,
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const { count } = await tx.person.updateMany({
       where: { id: personId, scenarioId },
       data: person,
@@ -654,7 +651,7 @@ export function removePerson(
   scenarioId: Scenario["id"],
   personId: Person["id"],
 ) {
-  return changeScenario(scenarioId, viewer, async (tx) => {
+  return changeScenario(viewer, scenarioId, async (tx) => {
     const { count } = await tx.person.deleteMany({
       where: { id: personId, scenarioId },
     });
@@ -663,8 +660,8 @@ export function removePerson(
 }
 
 function accessTo(
-  scenario: Pick<Scenario, "ownerId" | "shared"> | null,
   viewer: Viewer,
+  scenario: Pick<Scenario, "ownerId" | "shared"> | null,
 ): Loaded<null> {
   if (!scenario) return NOT_FOUND;
   const isOwner = viewer !== undefined && scenario.ownerId === viewer;

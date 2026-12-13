@@ -16,7 +16,8 @@ import {
 } from "~/models/scenario.server";
 import { EARLIEST_YEAR, LATEST_YEAR, parseYear } from "~/scenario/form-numbers";
 import { getUserId } from "~/session.server";
-import { PALETTE } from "~/utils/palette";
+import type { PaletteColor } from "~/utils/palette";
+import { isPaletteColor } from "~/utils/palette";
 
 export interface MomentErrors {
   name?: string;
@@ -81,11 +82,14 @@ function parseMomentFields(
   } else if (year === undefined) {
     errors.year = `Year must be between ${EARLIEST_YEAR} and ${LATEST_YEAR}`;
   }
-  if (typeof color !== "string" || !(color in PALETTE)) {
+  if (!isPaletteColor(color)) {
     errors.color = "Choose a color";
   }
   if (Object.keys(errors).length > 0) return { errors };
-  const common = { name: (name as string).trim(), color: color as string };
+  const common = {
+    name: (name as string).trim(),
+    color: color as PaletteColor,
+  };
   return {
     fields: isCalculated
       ? { ...common, calculation: { rule, sourceIds } }

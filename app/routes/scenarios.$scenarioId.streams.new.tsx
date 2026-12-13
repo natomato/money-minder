@@ -4,21 +4,13 @@ import { data, redirect, useActionData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { StreamEditor } from "~/components/stream-editor";
-import {
-  addStream,
-  loadScenario,
-  orNotFound,
-  requireOwner,
-} from "~/models/scenario.server";
+import { addStream, orNotFound, requireOwner } from "~/models/scenario.server";
 import { parseStreamForm } from "~/scenario/stream-form";
 import { getUserId } from "~/session.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
-  const { canEdit } = orNotFound(
-    await loadScenario(params.scenarioId, await getUserId(request)),
-  );
-  if (!canEdit) throw new Response("Not Found", { status: 404 });
+  await requireOwner(await getUserId(request), params.scenarioId);
   return null;
 };
 

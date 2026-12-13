@@ -8,14 +8,10 @@ import { AgeRows } from "~/chart/AgeRows";
 import { chartColumns, spanColumns } from "~/chart/columns";
 import type { ChartMoment } from "~/chart/YearAxis";
 import { YearAxis } from "~/chart/YearAxis";
+import { isCalculated, MomentMarker } from "~/components/moment-marker";
 import type { StreamProjection, YearSpan } from "~/scenario/projection";
 import type { PaletteColor } from "~/utils/palette";
-import {
-  PALETTE_BORDER_CLASSES,
-  PALETTE_CLASSES,
-  PALETTE_TEXT_CLASSES,
-  paletteColor,
-} from "~/utils/palette";
+import { PALETTE, paletteColor } from "~/utils/palette";
 
 /** How a Stream's start or stop is set, as stored. */
 interface StartOrStop {
@@ -108,6 +104,7 @@ function StreamRow({
 }) {
   const { stream, isInvalid, spanInTimeline } = projection;
   const color = paletteColor(stream.color, `Stream ${stream.name}`);
+  const classes = PALETTE[color];
   const span = isInvalid
     ? invalidSpan(projection, years)
     : (spanInTimeline ?? undefined);
@@ -135,8 +132,8 @@ function StreamRow({
             data-testid="stream-line"
             className={
               isInvalid
-                ? `h-2 flex-1 border-2 border-dashed ${PALETTE_BORDER_CLASSES[color]}`
-                : `h-2 flex-1 rounded ${PALETTE_CLASSES[color]}`
+                ? `h-2 flex-1 border-2 border-dashed ${classes.border}`
+                : `h-2 flex-1 rounded ${classes.bg}`
             }
           />
           {!isInvalid && projection.lastYear === span.lastYear ? (
@@ -148,10 +145,7 @@ function StreamRow({
             />
           ) : null}
           <span className="absolute left-full ml-3 flex items-center gap-1 text-sm whitespace-nowrap">
-            <Link
-              to={`./streams/${stream.id}`}
-              className={PALETTE_TEXT_CLASSES[color]}
-            >
+            <Link to={`./streams/${stream.id}`} className={classes.text}>
               {stream.name}
             </Link>
             {isInvalid ? <InvalidMark /> : null}
@@ -190,10 +184,8 @@ function InvalidMark() {
 }
 
 /**
- * A filled dot in the Moment's color for an end anchored to a Moment with a
- * fixed Year, an open circle in its color for one anchored to a Calculated
- * Moment, a
- * square block for an end anchored to a Year, nothing for an end set by a
+ * The Moment's marker (see `MomentMarker`) for an end anchored to a Moment,
+ * a square block for an end anchored to a Year, nothing for an end set by a
  * Length.
  */
 function EndCap({
@@ -218,30 +210,20 @@ function EndCap({
       <span
         data-end-cap="year"
         data-side={side}
-        className={`size-4 ${position} ${PALETTE_CLASSES[streamColor]}`}
+        className={`size-4 ${position} ${PALETTE[streamColor].bg}`}
       />
     );
   }
   if (end.kind === "moment") {
     const moment = moments.find((m) => m.id === end.momentId);
     if (!moment) return null;
-    const color = paletteColor(moment.color, `Moment ${moment.name}`);
-    if (moment.isCalculated) {
-      return (
-        <span
-          data-end-cap="calculated-moment"
-          data-side={side}
-          title={moment.name}
-          className={`size-4 rounded-full border-[3px] bg-white ${position} ${PALETTE_BORDER_CLASSES[color]}`}
-        />
-      );
-    }
     return (
-      <span
-        data-end-cap="moment"
+      <MomentMarker
+        moment={moment}
+        data-end-cap={isCalculated(moment) ? "calculated-moment" : "moment"}
         data-side={side}
         title={moment.name}
-        className={`size-4 rounded-full border-2 border-white ${position} ${PALETTE_CLASSES[color]}`}
+        className={`size-4 ${position}`}
       />
     );
   }

@@ -6,18 +6,13 @@
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
+import { MomentMarker } from "~/components/moment-marker";
 import type { ScenarioMoment } from "~/models/scenario.server";
 import type {
   action as momentsAction,
   MomentErrors,
 } from "~/routes/scenarios.$scenarioId.moments";
-import type { PaletteColor } from "~/utils/palette";
-import {
-  PALETTE,
-  PALETTE_BORDER_CLASSES,
-  PALETTE_CLASSES,
-  paletteColor,
-} from "~/utils/palette";
+import { PALETTE_COLORS } from "~/utils/palette";
 
 interface MomentsPanelProps {
   scenarioId: string;
@@ -55,7 +50,11 @@ export function MomentsPanel({
                 />
               ) : (
                 <>
-                  <MomentDot moment={moment} />
+                  <MomentMarker
+                    moment={moment}
+                    aria-hidden
+                    className="size-3"
+                  />
                   <span>{moment.name}</span>
                   {moment.calculation ? (
                     <CalculatedYear moment={moment} moments={sorted} />
@@ -82,31 +81,6 @@ function sortMoments(moments: ScenarioMoment[]): ScenarioMoment[] {
     (a, b) =>
       (a.year ?? Infinity) - (b.year ?? Infinity) ||
       a.name.localeCompare(b.name),
-  );
-}
-
-/**
- * A Moment's marker in its color: a filled dot for a Moment with a fixed
- * Year, an open circle for a Calculated Moment.
- */
-export function MomentDot({
-  moment,
-}: {
-  moment: Pick<ScenarioMoment, "name" | "color" | "calculation">;
-}) {
-  const color: PaletteColor = paletteColor(
-    moment.color,
-    `Moment ${moment.name}`,
-  );
-  const style = moment.calculation
-    ? `border-2 bg-white ${PALETTE_BORDER_CLASSES[color]}`
-    : PALETTE_CLASSES[color];
-  return (
-    <span
-      aria-hidden
-      data-calculated={moment.calculation ? true : undefined}
-      className={`inline-block h-3 w-3 shrink-0 rounded-full ${style}`}
-    />
   );
 }
 
@@ -165,7 +139,7 @@ function MomentEditor({
       >
         <input type="hidden" name="intent" value="update" />
         <input type="hidden" name="momentId" value={moment.id} />
-        <MomentDot moment={moment} />
+        <MomentMarker moment={moment} aria-hidden className="size-3" />
         {calculation ? (
           <CalculatedYear moment={moment} moments={moments} />
         ) : null}
@@ -310,12 +284,10 @@ function MomentInputs({
         Color
         <select
           name="color"
-          defaultValue={
-            moment ? paletteColor(moment.color, moment.name) : "DEFAULT"
-          }
+          defaultValue={moment?.color ?? "DEFAULT"}
           className={INPUT}
         >
-          {Object.keys(PALETTE).map((color) => (
+          {PALETTE_COLORS.map((color) => (
             <option key={color} value={color}>
               {color.toLowerCase().replace("_", " ")}
             </option>

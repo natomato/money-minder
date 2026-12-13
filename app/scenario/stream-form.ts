@@ -2,12 +2,14 @@
 // rules every Stream write must meet. Pure: no database, no UI.
 import { parseWholeNumber } from "~/scenario/form-numbers";
 import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import type { PaletteColor } from "~/utils/palette";
+import { isPaletteColor } from "~/utils/palette";
 
 /** Everything the owner sets on a Stream. */
 export interface StreamFields {
   name: string;
   /** A palette name, shared with Moments. */
-  color: string;
+  color: PaletteColor;
   direction: StreamInput["direction"];
   /** Never negative: direction says which way the money flows. */
   amountPerYear: number;
@@ -64,7 +66,7 @@ export function parseStreamForm(
   const name = text(formData, "name");
   if (name === "") errors.name = "Name is required";
   const color = text(formData, "color");
-  if (color === "") errors.color = "Choose a color";
+  if (!isPaletteColor(color)) errors.color = "Choose a color";
   const direction = text(formData, "direction");
   if (direction !== "income" && direction !== "expense") {
     errors.direction = "Choose Income or Expense";
@@ -86,7 +88,7 @@ export function parseStreamForm(
   return {
     fields: {
       name,
-      color,
+      color: color as PaletteColor,
       direction: direction as StreamFields["direction"],
       amountPerYear: amountPerYear as number,
       start: start as Anchor | Length,

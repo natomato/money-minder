@@ -18,9 +18,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { value: stream, canEdit } = orNotFound(
     await loadStream(
+      await getUserId(request),
       params.scenarioId,
       params.streamId,
-      await getUserId(request),
     ),
   );
   return data({ stream, canEdit });

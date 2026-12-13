@@ -30,7 +30,7 @@ import { useOptionalUser } from "~/utils";
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { value: scenario, canEdit } = orNotFound(
-    await loadScenario(params.scenarioId, await getUserId(request)),
+    await loadScenario(await getUserId(request), params.scenarioId),
   );
   return data({ scenario, canEdit });
 };
@@ -82,10 +82,7 @@ export default function ChartPage() {
       <StreamsPanel
         years={scenario.years}
         streams={streams}
-        moments={scenario.moments.map((moment) => ({
-          ...moment,
-          isCalculated: moment.calculation !== null,
-        }))}
+        moments={scenario.moments}
         people={scenario.people}
         ages={scenario.ages}
       />
