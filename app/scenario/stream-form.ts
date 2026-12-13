@@ -1,5 +1,6 @@
 // What the Stream editor posts, turned into a Stream's stored fields, and the
 // rules every Stream write must meet. Pure: no database, no UI.
+import { parseWholeNumber } from "~/scenario/form-numbers";
 import type { Anchor, Length, StreamInput } from "~/scenario/projection";
 
 /** Everything the owner sets on a Stream. */
@@ -105,7 +106,7 @@ export function parseStartOrStop(
 ): Anchor | Length | undefined {
   const kind = text(formData, `${which}Kind`);
   if (kind === "year") {
-    const year = wholeNumber(text(formData, `${which}Year`));
+    const year = parseWholeNumber(text(formData, `${which}Year`));
     return year === undefined ? undefined : { kind: "year", year };
   }
   if (kind === "moment") {
@@ -113,7 +114,7 @@ export function parseStartOrStop(
     return momentId === "" ? undefined : { kind: "moment", momentId };
   }
   if (kind === "length") {
-    const years = wholeNumber(text(formData, `${which}Length`));
+    const years = parseWholeNumber(text(formData, `${which}Length`));
     return years === undefined ? undefined : { kind: "length", years };
   }
   return undefined;
@@ -124,14 +125,9 @@ export function parseStartOrStop(
  * number. An amount entered per month is 12 times that per Year.
  */
 export function parseAmountPerYear(formData: FormData): number | undefined {
-  const amount = wholeNumber(text(formData, "amount"));
+  const amount = parseWholeNumber(text(formData, "amount"));
   if (amount === undefined) return undefined;
   return text(formData, "amountPer") === "month" ? amount * 12 : amount;
-}
-
-/** A whole number, possibly negative, or undefined. */
-function wholeNumber(value: string): number | undefined {
-  return /^-?\d+$/.test(value) ? Number(value) : undefined;
 }
 
 function text(formData: FormData, key: string): string {

@@ -15,6 +15,7 @@ import {
   changeScenarioDetails,
   orNotFound,
   removePerson,
+  requireOwner,
   updatePerson,
 } from "~/models/scenario.server";
 import { parsePerson, parseScenarioDetails } from "~/scenario/household-form";
@@ -26,6 +27,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const scenarioId = params.scenarioId;
   const viewer = await getUserId(request);
+  await requireOwner(viewer, scenarioId);
   const formData = await request.formData();
   const intent = formData.get("intent");
   const personId = String(formData.get("personId") ?? "");

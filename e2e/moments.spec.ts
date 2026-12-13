@@ -143,4 +143,18 @@ test.describe("Moments panel", () => {
     await page.goto(`/scenarios/${scenarioId}`);
     await expect(momentRow(page, "Bob retires")).toBeVisible();
   });
+
+  test("a Moment's Year must be between 1900 and 2200", async ({ page }) => {
+    await page.goto(`/scenarios/${scenarioId}`);
+    const row = momentRow(page, "Bob retires");
+    for (const year of ["1899", "2201"]) {
+      await row.getByLabel("Year").fill(year);
+      await row.getByRole("button", { name: "Save" }).click();
+      await expect(row.getByRole("alert")).toHaveText(
+        "Year must be between 1900 and 2200",
+      );
+    }
+    await page.reload();
+    await expect(row.getByLabel("Year")).toHaveValue("2027");
+  });
 });

@@ -153,4 +153,78 @@ test.describe("Calculated Moments", () => {
     await row.getByLabel("Year", { exact: true }).press("Enter");
     await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2025);
   });
+
+  test("a calculation the rules forbid is refused with a message saying why", async ({
+    page,
+    baseURL,
+  }) => {
+    const { scenario, calculated } = await createScenarioWithCalculatedMoment(
+      email,
+      ["Alice dies"],
+    );
+    const [alice, bob] = ["Alice dies", "Bob dies"].map(
+      (name) => scenario.moments.find((m) => m.name === name)?.id ?? "",
+    );
+    const post = (form: Record<string, string | string[]>) => {
+      const body = new URLSearchParams();
+      for (const [key, value] of Object.entries(form)) {
+        for (const v of [value].flat()) body.append(key, v);
+      }
+      return page.request.post(`/scenarios/${scenario.id}/moments`, {
+        data: body.toString(),
+        headers: {
+          Origin: baseURL ?? "",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      });
+    };
+    const calculation = { name: "Later", color: "RED", rule: "latest" };
+
+    const refusals: [Record<string, string | string[]>, RegExp][] = [
+      [
+        { intent: "add", ...calculation, sourceId: calculated.id },
+        /only from Moments with a fixed Year/,
+      ],
+      [
+        { intent: "add", ...calculation, sourceId: [bob, "no-such-moment"] },
+        /only from Moments with a fixed Year/,
+      ],
+      [
+        { intent: "update", momentId: bob, ...calculation, sourceId: bob },
+        /can't be calculated from itself/,
+      ],
+      [
+        { intent: "update", momentId: alice, ...calculation, sourceId: bob },
+        /source of a Calculated Moment/,
+      ],
+      [{ intent: "add", ...calculation }, /at least one Moment/],
+    ];
+    for (const [form, message] of refusals) {
+      const response = await post(form);
+      expect(response.status(), JSON.stringify(form)).toBe(400);
+      expect(await response.text()).toMatch(message);
+    }
+  });
+
+  test("deleting a Moment with no Year leaves its Streams at the Scenario's first Year", async ({
+    page,
+  }) => {
+    // A Calculated Moment with no sources has no Year.
+    const { scenario, stream } = await createScenarioWithCalculatedMoment(
+      email,
+      [],
+    );
+    await page.goto(`/scenarios/${scenario.id}`);
+    await expect(momentRow(page, "First Person dies")).toContainText("no Year");
+
+    await deleteMoment(page, "First Person dies");
+
+    await page.reload();
+    await expect(momentRow(page, "First Person dies")).toHaveCount(0);
+    // Not drawn as an Invalid Stream across the timeline: it starts in 2024.
+    await expect(streamOnChart(page, stream.id)).not.toHaveAttribute(
+      "data-invalid",
+    );
+    expect(await firstYearOnChart(page, stream.id)).toBe(2024);
+  });
 });

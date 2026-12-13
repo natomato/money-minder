@@ -4,23 +4,19 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { data, redirect } from "react-router";
 import invariant from "tiny-invariant";
 
-import { orNotFound, setSharing } from "~/models/scenario.server";
+import { orNotFound, requireOwner, setSharing } from "~/models/scenario.server";
 import { getUserId } from "~/session.server";
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
+  const viewer = await getUserId(request);
+  await requireOwner(viewer, params.scenarioId);
   const formData = await request.formData();
   const shared = formData.get("shared");
   if (shared !== "on" && shared !== "off") {
     return data({ error: "Choose sharing on or off" }, { status: 400 });
   }
-  orNotFound(
-    await setSharing(
-      await getUserId(request),
-      params.scenarioId,
-      shared === "on",
-    ),
-  );
+  orNotFound(await setSharing(viewer, params.scenarioId, shared === "on"));
   return redirect(`/scenarios/${params.scenarioId}`);
 };
 

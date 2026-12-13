@@ -5,12 +5,17 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { data, redirect } from "react-router";
 import invariant from "tiny-invariant";
 
-import { branchScenario, orNotFound } from "~/models/scenario.server";
+import {
+  branchScenario,
+  orNotFound,
+  scenarioAccess,
+} from "~/models/scenario.server";
 import { requireUserId } from "~/session.server";
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const viewer = await requireUserId(request);
+  orNotFound(await scenarioAccess(viewer, params.scenarioId));
   const name = (await request.formData()).get("name");
   if (typeof name !== "string" || name.trim() === "") {
     return data({ errors: { name: "Name is required" } }, { status: 400 });

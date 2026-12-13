@@ -7,6 +7,7 @@ import {
   deleteStream,
   loadStream,
   orNotFound,
+  requireOwner,
   updateStream,
 } from "~/models/scenario.server";
 import { parseStreamForm } from "~/scenario/stream-form";
@@ -30,6 +31,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { scenarioId, streamId } = params;
   const viewer = await getUserId(request);
+  await requireOwner(viewer, scenarioId);
   const formData = await request.formData();
 
   if (formData.get("intent") === "delete") {

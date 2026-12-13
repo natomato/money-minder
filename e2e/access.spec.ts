@@ -152,5 +152,39 @@ test.describe("a private Scenario is only open to its owner", () => {
         "Retire Early",
       );
     });
+
+    test(`${visitor} gets not found for an invalid change too, never what's wrong with it`, async ({
+      browser,
+      baseURL,
+    }) => {
+      const page = await visitorPage(browser, visitor);
+      const invalidChanges: [string, Record<string, string>][] = [
+        ["household", { intent: "details", name: "", firstYear: "x" }],
+        ["household", { intent: "addPerson", personName: "" }],
+        ["moments", { intent: "add", name: "", year: "x" }],
+        ["streams/new", { name: "", amount: "x" }],
+        [`streams/${streamId}`, { intent: "save", name: "", amount: "x" }],
+        ["sharing", { shared: "maybe" }],
+      ];
+      for (const [path, form] of invalidChanges) {
+        const response = await page.request.post(
+          `/scenarios/${scenarioId}/${path}`,
+          { form, headers: { Origin: baseURL ?? "" } },
+        );
+        expect(response.status(), `${path} ${form.intent ?? ""}`).toBe(404);
+      }
+    });
   }
+
+  test("another user gets not found for a Branch of a private Scenario, even without a name", async ({
+    browser,
+    baseURL,
+  }) => {
+    const page = await visitorPage(browser, "another user");
+    const response = await page.request.post(
+      `/scenarios/${scenarioId}/branch`,
+      { form: { name: "" }, headers: { Origin: baseURL ?? "" } },
+    );
+    expect(response.status()).toBe(404);
+  });
 });

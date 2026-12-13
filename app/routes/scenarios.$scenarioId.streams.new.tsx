@@ -4,7 +4,12 @@ import { data, redirect, useActionData } from "react-router";
 import invariant from "tiny-invariant";
 
 import { StreamEditor } from "~/components/stream-editor";
-import { addStream, loadScenario, orNotFound } from "~/models/scenario.server";
+import {
+  addStream,
+  loadScenario,
+  orNotFound,
+  requireOwner,
+} from "~/models/scenario.server";
 import { parseStreamForm } from "~/scenario/stream-form";
 import { getUserId } from "~/session.server";
 
@@ -21,6 +26,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { scenarioId } = params;
   const viewer = await getUserId(request);
+  await requireOwner(viewer, scenarioId);
   const { fields, errors } = parseStreamForm(await request.formData());
   if (!fields) return data({ errors }, { status: 400 });
   orNotFound(await addStream(viewer, scenarioId, fields));

@@ -112,6 +112,34 @@ export async function loadStream(
   return found(stream, access.canEdit);
 }
 
+/**
+ * Whether the viewer can view a Scenario, and edit it; not found when they
+ * can't view it.
+ */
+export async function scenarioAccess(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+): Promise<Loaded<null>> {
+  const scenario = await prisma.scenario.findUnique({
+    where: { id: scenarioId },
+    select: { ownerId: true, shared: true },
+  });
+  return accessTo(scenario, viewer);
+}
+
+/**
+ * For routes that change a Scenario: a thrown 404, the same as for a missing
+ * Scenario, unless the viewer owns it. Routes call this before reading the
+ * form, so anyone else gets "not found" for any change, valid or not.
+ */
+export async function requireOwner(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+): Promise<void> {
+  const access = orNotFound(await scenarioAccess(viewer, scenarioId));
+  if (!access.canEdit) throw new Response("Not Found", { status: 404 });
+}
+
 /** The Scenarios a user owns, most recently updated first. */
 export function listScenariosOwnedBy(ownerId: User["id"]) {
   return prisma.scenario.findMany({
@@ -127,7 +155,8 @@ export function listScenariosOwnedBy(ownerId: User["id"]) {
  * anything in it goes through here. `change` gets the transaction to write
  * with; it should still scope its writes by `scenarioId`, and returns
  * NOT_FOUND when what it targets isn't in this Scenario, which rolls back.
- * Returns the change's result, or not found.
+ * It returns a Refusal for a change the rules forbid, which also rolls back.
+ * Returns the change's result (that Refusal included), or not found.
  */
 export async function changeScenario<T>(
   scenarioId: Scenario["id"],
@@ -144,12 +173,22 @@ export async function changeScenario<T>(
       if (count === 0) throw ROLLBACK;
       const result = await change(tx);
       if (result === NOT_FOUND) throw ROLLBACK;
+      if (result instanceof Refusal) throw result;
       return found(result as T, true);
     });
   } catch (error) {
     if (error === ROLLBACK) return NOT_FOUND;
+    if (error instanceof Refusal) return found(error as T, true);
     throw error;
   }
+}
+
+/**
+ * A change the owner asked for that the rules forbid. Nothing is written;
+ * the message says why, for the owner to put right.
+ */
+export class Refusal {
+  constructor(readonly message: string) {}
 }
 
 const ROLLBACK = Symbol("not found: roll back");
@@ -294,16 +333,18 @@ export type MomentFields = Pick<Moment, "name" | "color"> &
     | { year?: never; calculation: MomentCalculation }
   );
 
-/** Adds a Moment to a Scenario. */
+/**
+ * Adds a Moment to a Scenario. Refused, with a message, when the rules forbid
+ * its calculation (see `calculationProblem`).
+ */
 export function addMoment(
   viewer: Viewer,
   scenarioId: Scenario["id"],
   fields: MomentFields,
 ) {
   return changeScenario(scenarioId, viewer, async (tx) => {
-    if (!(await canUseCalculation(tx, scenarioId, null, fields))) {
-      return NOT_FOUND;
-    }
+    const problem = await calculationProblem(tx, scenarioId, null, fields);
+    if (problem) return new Refusal(problem);
     const moment = await tx.moment.create({
       data: { ...momentData(fields), scenarioId },
     });
@@ -315,7 +356,8 @@ export function addMoment(
 /**
  * Renames, recolors, moves or recalculates a Moment. Moving it moves every
  * Stream anchored to it, because their Anchors refer to the Moment, not to
- * its Year.
+ * its Year. Refused, with a message, when the rules forbid its calculation
+ * (see `calculationProblem`).
  */
 export function updateMoment(
   viewer: Viewer,
@@ -324,9 +366,8 @@ export function updateMoment(
   fields: MomentFields,
 ) {
   return changeScenario(scenarioId, viewer, async (tx) => {
-    if (!(await canUseCalculation(tx, scenarioId, id, fields))) {
-      return NOT_FOUND;
-    }
+    const problem = await calculationProblem(tx, scenarioId, id, fields);
+    if (problem) return new Refusal(problem);
     const { count } = await tx.moment.updateMany({
       where: { id, scenarioId },
       data: momentData(fields),
@@ -340,7 +381,7 @@ export function updateMoment(
 /**
  * Deletes a Moment without moving anything on the Chart:
  * - every Stream end anchored to it first becomes a Year Anchor at the
- *   Moment's Year;
+ *   Moment's Year (see below for a Moment with no Year);
  * - it is removed from the sources of every Calculated Moment, and one left
  *   with no source becomes a Moment with a fixed Year at the Year it had.
  */
@@ -358,18 +399,27 @@ export function deleteMoment(
     const yearBefore = new Map(
       resolveMoments(moments.map(toMomentInput)).map((m) => [m.id, m.year]),
     );
-    const year = yearBefore.get(id) ?? null;
+    // A Moment with no Year (a Calculated Moment that can't be resolved)
+    // leaves nothing to keep in place: its Streams are Invalid Streams. Their
+    // ends anchored to it still have to let go of it before it's deleted, so
+    // they become Year Anchors at the Scenario's first Year.
+    const year =
+      yearBefore.get(id) ??
+      (
+        await tx.scenario.findUniqueOrThrow({
+          where: { id: scenarioId },
+          select: { firstYear: true },
+        })
+      ).firstYear;
 
-    if (year !== null) {
-      await tx.stream.updateMany({
-        where: { scenarioId, startMomentId: id },
-        data: { startKind: "year", startYear: year, startMomentId: null },
-      });
-      await tx.stream.updateMany({
-        where: { scenarioId, stopMomentId: id },
-        data: { stopKind: "year", stopYear: year, stopMomentId: null },
-      });
-    }
+    await tx.stream.updateMany({
+      where: { scenarioId, startMomentId: id },
+      data: { startKind: "year", startYear: year, startMomentId: null },
+    });
+    await tx.stream.updateMany({
+      where: { scenarioId, stopMomentId: id },
+      data: { stopKind: "year", stopYear: year, stopMomentId: null },
+    });
 
     for (const calculated of moments) {
       const sourceIds = calculated.sources.map((s) => s.sourceMomentId);
@@ -419,29 +469,39 @@ async function setSources(
 }
 
 /**
- * Whether a Moment (`id`, or null for a new one) can take these fields.
- * A Calculated Moment needs at least one source, and every source must be
- * another Moment of this Scenario with a fixed Year. A Moment that is a
- * source of a Calculated Moment can't become one itself, so they never nest.
+ * Why a Moment (`id`, or null for a new one) can't take these fields, or
+ * null when it can. A Calculated Moment needs at least one source, and every
+ * source must be another Moment of this Scenario with a fixed Year. A Moment
+ * that is a source of a Calculated Moment can't become one itself, so they
+ * never nest.
  */
-async function canUseCalculation(
+async function calculationProblem(
   tx: Prisma.TransactionClient,
   scenarioId: Scenario["id"],
   id: Moment["id"] | null,
   { calculation }: MomentFields,
-) {
-  if (!calculation) return true;
+): Promise<string | null> {
+  if (!calculation) return null;
   const sourceIds = new Set(calculation.sourceIds);
-  if (sourceIds.size === 0 || (id !== null && sourceIds.has(id))) return false;
+  if (sourceIds.size === 0) {
+    return "Choose at least one Moment to calculate from";
+  }
+  if (id !== null && sourceIds.has(id)) {
+    return "A Moment can't be calculated from itself";
+  }
   const fixedSources = await tx.moment.count({
     where: { id: { in: [...sourceIds] }, scenarioId, rule: null },
   });
-  if (fixedSources !== sourceIds.size) return false;
-  if (id === null) return true;
+  if (fixedSources !== sourceIds.size) {
+    return "A Moment can be calculated only from Moments with a fixed Year";
+  }
+  if (id === null) return null;
   const usedAsSource = await tx.momentSource.count({
     where: { sourceMomentId: id },
   });
-  return usedAsSource === 0;
+  return usedAsSource === 0
+    ? null
+    : "This Moment is a source of a Calculated Moment, so it keeps a fixed Year";
 }
 
 /** Creates a Scenario with its Household, owned by the user creating it. */

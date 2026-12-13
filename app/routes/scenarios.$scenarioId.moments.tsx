@@ -10,8 +10,11 @@ import {
   addMoment,
   deleteMoment,
   orNotFound,
+  Refusal,
+  requireOwner,
   updateMoment,
 } from "~/models/scenario.server";
+import { EARLIEST_YEAR, LATEST_YEAR, parseYear } from "~/scenario/form-numbers";
 import { getUserId } from "~/session.server";
 import { PALETTE } from "~/utils/palette";
 
@@ -26,6 +29,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
   const { scenarioId } = params;
   const viewer = await getUserId(request);
+  await requireOwner(viewer, scenarioId);
   const formData = await request.formData();
   const intent = formData.get("intent");
   const id = formData.get("momentId");
@@ -38,15 +42,19 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { fields, errors } = parseMomentFields(formData);
   if (!fields) return data({ errors }, { status: 400 });
 
+  let changed;
   if (intent === "add") {
-    orNotFound(await addMoment(viewer, scenarioId, fields));
-    return data({ errors: undefined });
+    changed = orNotFound(await addMoment(viewer, scenarioId, fields));
+  } else if (intent === "update" && typeof id === "string") {
+    changed = orNotFound(await updateMoment(viewer, scenarioId, id, fields));
+  } else {
+    throw new Response("Bad Request", { status: 400 });
   }
-  if (intent === "update" && typeof id === "string") {
-    orNotFound(await updateMoment(viewer, scenarioId, id, fields));
-    return data({ errors: undefined });
+  if (changed.value instanceof Refusal) {
+    const errors: MomentErrors = { sources: changed.value.message };
+    return data({ errors }, { status: 400 });
   }
-  throw new Response("Bad Request", { status: 400 });
+  return data({ errors: undefined });
 };
 
 function parseMomentFields(
@@ -55,7 +63,7 @@ function parseMomentFields(
   | { fields: MomentFields; errors?: never }
   | { fields?: never; errors: MomentErrors } {
   const name = formData.get("name");
-  const year = formData.get("year");
+  const year = parseYear(formData.get("year"));
   const color = formData.get("color");
   const rule = formData.get("rule");
   const isCalculated = rule === "earliest" || rule === "latest";
@@ -70,8 +78,8 @@ function parseMomentFields(
     if (sourceIds.length === 0) {
       errors.sources = "Choose at least one Moment to calculate from";
     }
-  } else if (typeof year !== "string" || !/^\d{1,4}$/.test(year.trim())) {
-    errors.year = "Year must be a whole number, like 2030";
+  } else if (year === undefined) {
+    errors.year = `Year must be between ${EARLIEST_YEAR} and ${LATEST_YEAR}`;
   }
   if (typeof color !== "string" || !(color in PALETTE)) {
     errors.color = "Choose a color";
@@ -81,6 +89,6 @@ function parseMomentFields(
   return {
     fields: isCalculated
       ? { ...common, calculation: { rule, sourceIds } }
-      : { ...common, year: Number((year as string).trim()) },
+      : { ...common, year: year as number },
   };
 }
