@@ -11,18 +11,18 @@ import {
 } from "react-router";
 import invariant from "tiny-invariant";
 
-import { getScenario } from "~/models/scenario.server";
+import { loadScenario, orNotFound } from "~/models/scenario.server";
+import { getUserId } from "~/session.server";
 import { shorten } from "~/utils";
 import type { PaletteColor } from "~/utils/palette";
 import { PALETTE_CLASSES, paletteColor } from "~/utils/palette";
 
-export const loader = async ({ params }: LoaderFunctionArgs) => {
+export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
-  const { scenario } = await getScenario(params.scenarioId);
-  if (!scenario) {
-    throw new Response("Not Found", { status: 404 });
-  }
-  return data({ scenario });
+  const { value: scenario, canEdit } = orNotFound(
+    await loadScenario(params.scenarioId, await getUserId(request)),
+  );
+  return data({ scenario, canEdit });
 };
 
 const MQ = {

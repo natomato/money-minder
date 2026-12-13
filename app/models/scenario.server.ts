@@ -16,15 +16,42 @@ type ScenarioRecord = Prisma.ScenarioGetPayload<{
 /** A Stream as the projection sees it, carrying its stored row for the UI. */
 export type ScenarioStream = StreamInput & { record: Stream };
 
-/** A Scenario with its projection, or undefined if it doesn't exist. */
-export async function getScenario(id: Scenario["id"]) {
+// The Scenario store: every load and change of a Scenario goes through here,
+// so the access rules live in one place.
+//
+// - Loading: the owner can view and edit. Anyone else can view only a shared
+//   Scenario. A private Scenario that isn't theirs is "not found", exactly
+//   like a missing one, so its existence never leaks.
+// - Changing: only the owner. Anyone else, logged out included, gets "not
+//   found".
+
+/** The user asking, or undefined when logged out. */
+export type Viewer = User["id"] | undefined;
+
+/** A loaded thing, with whether the viewer can edit its Scenario. */
+export interface Found<T> {
+  found: true;
+  value: T;
+  canEdit: boolean;
+}
+
+/** Missing, or not visible to the viewer: callers must not tell these apart. */
+export interface NotFound {
+  found: false;
+}
+
+export type Loaded<T> = Found<T> | NotFound;
+
+export const NOT_FOUND: NotFound = { found: false };
+
+/** A Scenario with its projection, or not found. */
+export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
   const record = await prisma.scenario.findUnique({
     where: { id },
     include: { people: true, moments: true, streams: true },
   });
-  if (!record) {
-    return { scenario: undefined };
-  }
+  const access = accessTo(record, viewer);
+  if (!record || !access.found) return NOT_FOUND;
   const projection = projectScenario(toScenarioInput(record));
   const scenario = {
     id: record.id,
@@ -32,22 +59,31 @@ export async function getScenario(id: Scenario["id"]) {
     moments: record.moments,
     ...projection,
   };
-  return { scenario };
+  return found(scenario, access.canEdit);
 }
 
-/** One of a Scenario's Streams with the Scenario's Moments, or undefined. */
-export async function getStream(
+/** One of a Scenario's Streams with its start and stop Moments, or not found. */
+export async function loadStream(
   scenarioId: Scenario["id"],
   streamId: Stream["id"],
+  viewer: Viewer,
 ) {
+  const scenario = await prisma.scenario.findUnique({
+    where: { id: scenarioId },
+    select: { ownerId: true, shared: true },
+  });
+  const access = accessTo(scenario, viewer);
+  if (!access.found) return NOT_FOUND;
   const stream = await prisma.stream.findFirst({
     where: { id: streamId, scenarioId },
     include: { startMoment: true, stopMoment: true },
   });
-  return stream ?? undefined;
+  if (!stream) return NOT_FOUND;
+  return found(stream, access.canEdit);
 }
 
-export function getScenariosByOwner(ownerId: User["id"]) {
+/** The Scenarios a user owns, most recently updated first. */
+export function listScenariosOwnedBy(ownerId: User["id"]) {
   return prisma.scenario.findMany({
     where: { ownerId },
     select: { id: true, name: true, updatedAt: true },
@@ -55,20 +91,73 @@ export function getScenariosByOwner(ownerId: User["id"]) {
   });
 }
 
+/**
+ * Runs `change` against a Scenario in one transaction, only when the viewer
+ * owns it, and marks the Scenario as updated. Every change to a Scenario or
+ * anything in it goes through here. `change` gets the transaction to write
+ * with; it should still scope its writes by `scenarioId`, and returns
+ * NOT_FOUND when what it targets isn't in this Scenario, which rolls back.
+ * Returns the change's result, or not found.
+ */
+export async function changeScenario<T>(
+  scenarioId: Scenario["id"],
+  viewer: Viewer,
+  change: (tx: Prisma.TransactionClient) => Promise<T | NotFound>,
+): Promise<Loaded<T>> {
+  if (viewer === undefined) return NOT_FOUND;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.scenario.updateMany({
+        where: { id: scenarioId, ownerId: viewer },
+        data: { updatedAt: new Date() },
+      });
+      if (count === 0) throw ROLLBACK;
+      const result = await change(tx);
+      if (result === NOT_FOUND) throw ROLLBACK;
+      return found(result as T, true);
+    });
+  } catch (error) {
+    if (error === ROLLBACK) return NOT_FOUND;
+    throw error;
+  }
+}
+
+const ROLLBACK = Symbol("not found: roll back");
+
 /** Changes a Stream's name, direction and yearly amount; its start and stop are kept. */
-export function updateStream({
-  id,
-  scenarioId,
-  name,
-  direction,
-  amountPerYear,
-}: Pick<Stream, "id" | "scenarioId" | "name" | "amountPerYear"> & {
-  direction: StreamInput["direction"];
-}) {
-  return prisma.stream.updateMany({
-    where: { id, scenarioId },
-    data: { name, direction, amountPerYear },
+export function updateStream(
+  viewer: Viewer,
+  {
+    id,
+    scenarioId,
+    name,
+    direction,
+    amountPerYear,
+  }: Pick<Stream, "id" | "scenarioId" | "name" | "amountPerYear"> & {
+    direction: StreamInput["direction"];
+  },
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.stream.updateMany({
+      where: { id, scenarioId },
+      data: { name, direction, amountPerYear },
+    });
+    return count > 0 ? null : NOT_FOUND;
   });
+}
+
+function accessTo(
+  scenario: Pick<Scenario, "ownerId" | "shared"> | null,
+  viewer: Viewer,
+): Loaded<null> {
+  if (!scenario) return NOT_FOUND;
+  const isOwner = viewer !== undefined && scenario.ownerId === viewer;
+  if (!isOwner && !scenario.shared) return NOT_FOUND;
+  return found(null, isOwner);
+}
+
+function found<T>(value: T, canEdit: boolean): Found<T> {
+  return { found: true, value, canEdit };
 }
 
 function toScenarioInput(
@@ -120,4 +209,13 @@ function toStartOrStop(
     return { kind: "length", years: length };
   }
   return UNRESOLVABLE;
+}
+
+/**
+ * For routes: the found value and whether it can be edited, or a thrown 404
+ * that reads the same for a missing Scenario and one the viewer can't see.
+ */
+export function orNotFound<T>(loaded: Loaded<T>): Found<T> {
+  if (!loaded.found) throw new Response("Not Found", { status: 404 });
+  return loaded;
 }

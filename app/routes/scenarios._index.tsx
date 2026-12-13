@@ -1,12 +1,12 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { data, Link, useLoaderData } from "react-router";
 
-import { getScenariosByOwner } from "~/models/scenario.server";
+import { listScenariosOwnedBy } from "~/models/scenario.server";
 import { requireUserId } from "~/session.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const userId = await requireUserId(request);
-  const scenarios = await getScenariosByOwner(userId);
+  const scenarios = await listScenariosOwnedBy(userId);
   return data({ scenarios });
 };
 
