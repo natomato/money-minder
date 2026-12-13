@@ -81,6 +81,19 @@ async function seed() {
     },
   });
 
+  // A Year typed for a Stream becomes a Simple Moment created for it, named
+  // after the Stream and the side.
+  const createdFor = (streamName, side, year, color) =>
+    prisma.moment.create({
+      data: {
+        name: `${streamName} ${side === "start" ? "starts" : "stops"}`,
+        year,
+        color,
+        createdForStream: true,
+        scenarioId,
+      },
+    });
+
   // A one-off amount: starts and stops at the same Moment, so one Year.
   await prisma.stream.create({
     data: {
@@ -117,8 +130,10 @@ async function seed() {
       amountPerYear: 80000,
       direction: "income",
       color: PALETTE.PURPLE,
-      startKind: "year",
-      startYear: 2024,
+      startKind: "moment",
+      startMomentId: (
+        await createdFor("Pension", "start", 2024, PALETTE.PURPLE)
+      ).id,
       stopKind: "moment",
       stopMomentId: bobDies.id,
       scenarioId,
@@ -133,10 +148,14 @@ async function seed() {
       amountPerYear: 60000,
       direction: "expense",
       color: PALETTE.ORANGE,
-      startKind: "year",
-      startYear: 2024,
-      stopKind: "year",
-      stopYear: 2040,
+      startKind: "moment",
+      startMomentId: (
+        await createdFor("Living Expenses", "start", 2024, PALETTE.ORANGE)
+      ).id,
+      stopKind: "moment",
+      stopMomentId: (
+        await createdFor("Living Expenses", "stop", 2040, PALETTE.ORANGE)
+      ).id,
       scenarioId,
     },
   });

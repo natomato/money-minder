@@ -1,12 +1,13 @@
 // The Stream editor: name, color, Income or Expense, an amount entered per
-// month or per Year, and a Start and a Stop that are each a Year, a Moment or
-// a Length. As values change, the Chart previews the Stream (see
+// month or per Year, and a Start and a Stop that are each a typed Year (saved
+// as a new Moment created for the Stream), an existing Moment or a Length. As values change, the Chart previews the Stream (see
 // `StreamPreview`); nothing is stored until it's saved.
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { Form, useOutletContext } from "react-router";
 
-import type { Anchor, Length, StreamInput } from "~/scenario/projection";
+import type { EndpointChoice } from "~/scenario/edits";
+import type { StreamInput } from "~/scenario/projection";
 import type { StreamErrors } from "~/scenario/stream-form";
 import { parseAmountPerYear, parseStartOrStop } from "~/scenario/stream-form";
 import { PALETTE_COLORS } from "~/utils/palette";
@@ -19,8 +20,8 @@ export interface StreamDraft {
   color: string;
   direction: StreamInput["direction"];
   amountPerYear: StreamInput["amountPerYear"];
-  start: Anchor | Length;
-  stop: Anchor | Length;
+  start: EndpointChoice;
+  stop: EndpointChoice;
 }
 
 /**
@@ -41,11 +42,9 @@ export interface EditedStream {
   direction: string;
   amountPerYear: number;
   startKind: string;
-  startYear: number | null;
   startMomentId: string | null;
   startLength: number | null;
   stopKind: string;
-  stopYear: number | null;
   stopMomentId: string | null;
   stopLength: number | null;
 }
@@ -62,17 +61,21 @@ interface EditorMoment {
   calculation: unknown;
 }
 
+/** What an Endpoint is set to: a typed Year, a Moment or a Length. */
 type Kind = "year" | "moment" | "length";
 
 export function StreamEditor({
   stream,
   errors,
   saved,
+  deletedMoments = [],
 }: {
   /** The Stream to edit, or undefined to add one. */
   stream?: EditedStream;
   errors?: StreamErrors & { form?: string };
   saved?: boolean;
+  /** The Moments created for a Stream that saving left unused, so deleted. */
+  deletedMoments?: string[];
 }) {
   const { moments, years, previewStream } =
     useOutletContext<StreamEditorContext>();
@@ -208,6 +211,9 @@ export function StreamEditor({
         {saved && !errors ? (
           <p role="status" className="text-sm text-green-700">
             Saved
+            {deletedMoments.length > 0
+              ? `. ${deletedMomentsMessage(deletedMoments)}`
+              : null}
           </p>
         ) : null}
 
@@ -252,9 +258,9 @@ function StartOrStopInputs({
   defaultYear: number;
 }) {
   const legend = which === "start" ? "Start" : "Stop";
-  const year = which === "start" ? stream?.startYear : stream?.stopYear;
   const momentId =
     which === "start" ? stream?.startMomentId : stream?.stopMomentId;
+  const year = moments.find((m) => m.id === momentId)?.year;
   const length = which === "start" ? stream?.startLength : stream?.stopLength;
   const choices: { kind: Kind; label: string; disabled: boolean }[] = [
     { kind: "year", label: "Year", disabled: false },
@@ -286,6 +292,9 @@ function StartOrStopInputs({
         hidden={kind !== "year"}
         className={`${INPUT} w-24`}
       />
+      <span hidden={kind !== "year"} className="text-sm text-slate-500">
+        saved as a new Moment
+      </span>
       <select
         name={`${which}Moment`}
         aria-label={`${legend} Moment`}
@@ -324,6 +333,12 @@ function momentLabel({ name, year, calculation }: EditorMoment): string {
 
 function kindOf(kind: string | undefined): Kind {
   return kind === "moment" || kind === "length" ? kind : "year";
+}
+
+/** Tells the owner which Moments created for a Stream went with an edit. */
+export function deletedMomentsMessage(names: string[]): string {
+  const list = names.map((name) => `"${name}"`).join(", ");
+  return `Deleted ${names.length === 1 ? "the Moment" : "the Moments"} ${list}, which nothing else used`;
 }
 
 function money(amount: number): string {

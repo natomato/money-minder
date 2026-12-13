@@ -62,13 +62,17 @@ model Person {
 /// Calculated Moment (`rule` set, `year` null) whose Year is the earliest or
 /// latest of its sources' Years.
 model Moment {
-  id    String  @id @default(cuid())
-  name  String
+  id               String  @id @default(cuid())
+  name             String
   /// A palette name, shared with Streams.
-  color String
-  year  Int?
+  color            String
+  year             Int?
   /// "earliest" or "latest" for a Calculated Moment; null for a fixed Moment.
-  rule  String?
+  rule             String?
+  /// True for a Moment created for a Stream (from a Year typed into the
+  /// Stream editor), deleted once nothing uses it; false for one the user
+  /// created on its own, which stays.
+  createdForStream Boolean @default(false)
 
   /// A Calculated Moment's sources: Moments with a fixed Year, at least one.
   sources   MomentSource[] @relation("CalculatedMoment")
@@ -96,8 +100,9 @@ model MomentSource {
   @@index([sourceMomentId])
 }
 
-/// A Stream's start and stop are each a kind ("year", "moment" or "length")
-/// plus the one value column for that kind; the other two stay null.
+/// A Stream's start and stop are each an Endpoint: a kind ("moment" for an
+/// Anchor, or "length") plus the one value column for that kind; the other
+/// stays null.
 model Stream {
   id            String @id @default(cuid())
   name          String
@@ -109,13 +114,11 @@ model Stream {
   amountPerYear Int
 
   startKind     String
-  startYear     Int?
   startMoment   Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
   startMomentId String?
   startLength   Int?
 
   stopKind     String
-  stopYear     Int?
   stopMoment   Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
   stopMomentId String?
   stopLength   Int?

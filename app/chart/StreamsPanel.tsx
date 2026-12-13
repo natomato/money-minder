@@ -10,7 +10,6 @@ import type { ChartMoment } from "~/chart/YearAxis";
 import { YearAxis } from "~/chart/YearAxis";
 import { isCalculated, MomentMarker } from "~/components/moment-marker";
 import type { StreamProjection } from "~/scenario/projection";
-import type { PaletteColor } from "~/utils/palette";
 import { PALETTE, paletteColor } from "~/utils/palette";
 
 /** How a Stream's start or stop is set, as stored. */
@@ -119,24 +118,14 @@ function StreamRow({
           style={spanColumns(years, span)}
         >
           {projection.firstYear === span.firstYear ? (
-            <EndCap
-              end={stream.start}
-              streamColor={color}
-              moments={moments}
-              side="start"
-            />
+            <EndCap end={stream.start} moments={moments} side="start" />
           ) : null}
           <div
             data-testid="stream-line"
             className={`h-2 flex-1 rounded ${classes.bg}`}
           />
           {projection.lastYear === span.lastYear ? (
-            <EndCap
-              end={stream.stop}
-              streamColor={color}
-              moments={moments}
-              side="stop"
-            />
+            <EndCap end={stream.stop} moments={moments} side="stop" />
           ) : null}
           <span className="absolute left-full ml-3 text-sm whitespace-nowrap">
             {name}
@@ -155,17 +144,14 @@ function StreamRow({
 
 /**
  * The Moment's marker (see `MomentMarker`) for an end anchored to a Moment,
- * a square block for an end anchored to a Year, nothing for an end set by a
- * Length.
+ * nothing for an end set by a Length.
  */
 function EndCap({
   end,
-  streamColor,
   moments,
   side,
 }: {
   end: StartOrStop;
-  streamColor: PaletteColor;
   moments: ChartMoment[];
   side: "start" | "stop";
 }) {
@@ -175,15 +161,6 @@ function EndCap({
     side === "start"
       ? "absolute left-0 -translate-x-1/2"
       : "absolute right-0 translate-x-1/2";
-  if (end.kind === "year") {
-    return (
-      <span
-        data-end-cap="year"
-        data-side={side}
-        className={`size-4 ${position} ${PALETTE[streamColor].bg}`}
-      />
-    );
-  }
   if (end.kind === "moment") {
     const moment = moments.find((m) => m.id === end.momentId);
     if (!moment) return null;
