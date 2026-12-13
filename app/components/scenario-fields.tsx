@@ -59,7 +59,7 @@ export function ScenarioDetailsFields({
   return (
     <div className="flex flex-wrap gap-4">
       <Field
-        label="Name"
+        label="Scenario name"
         name="name"
         defaultValue={defaults?.name}
         error={errors?.name}

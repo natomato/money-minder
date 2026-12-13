@@ -12,6 +12,7 @@ import {
 import invariant from "tiny-invariant";
 
 import { MomentsPanel } from "~/components/moments-panel";
+import { Sharing } from "~/components/sharing";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
 import { getUserId } from "~/session.server";
 import { shorten } from "~/utils";
@@ -277,6 +278,9 @@ export default function ChartPage() {
           </Link>
         ) : null}
       </div>
+      {canEdit ? (
+        <Sharing scenarioId={scenario.id} shared={scenario.shared} />
+      ) : null}
       <MomentsPanel
         scenarioId={scenario.id}
         moments={scenario.moments}

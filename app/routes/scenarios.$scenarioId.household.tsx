@@ -73,6 +73,8 @@ export default function HouseholdEditor() {
   invariant(loaded, "Scenario not loaded");
   const { scenario, canEdit } = loaded;
 
+  if (!canEdit) return <HouseholdSummary scenario={scenario} />;
+
   return (
     <section id="household" className="mt-4 flex flex-col gap-6">
       <h2 className="text-2xl">Household</h2>
@@ -80,7 +82,6 @@ export default function HouseholdEditor() {
         // Remount after a save so the inputs show the saved values.
         key={`${scenario.name}|${scenario.firstYear}|${scenario.lastYear}|${scenario.startingBalance}`}
         details={scenario}
-        canEdit={canEdit}
       />
       <fieldset className="flex flex-col gap-2">
         <legend className="text-xl">People</legend>
@@ -88,60 +89,86 @@ export default function HouseholdEditor() {
           <PersonForm
             key={`${person.id}|${person.name}|${person.birthYear}`}
             person={person}
-            canEdit={canEdit}
           />
         ))}
-        {canEdit ? <NewPersonForm /> : null}
+        <NewPersonForm />
       </fieldset>
+    </section>
+  );
+}
+
+/** The Household as a viewer who can't edit it sees it. */
+function HouseholdSummary({
+  scenario,
+}: {
+  scenario: {
+    firstYear: number;
+    lastYear: number;
+    startingBalance: number;
+    people: { id: string; name: string; birthYear: number }[];
+  };
+}) {
+  return (
+    <section id="household" className="mt-4 flex flex-col gap-2">
+      <h2 className="text-2xl">Household</h2>
+      <p>
+        Timeline: {scenario.firstYear} to {scenario.lastYear}
+      </p>
+      <p>
+        Starting Balance: ${scenario.startingBalance.toLocaleString("en-US")}
+      </p>
+      <h3 className="text-xl">People</h3>
+      {scenario.people.length === 0 ? (
+        <p>No People</p>
+      ) : (
+        <ul>
+          {scenario.people.map((person) => (
+            <li key={person.id}>
+              {person.name}, born {person.birthYear}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 function ScenarioDetailsForm({
   details,
-  canEdit,
 }: {
   details: Parameters<typeof ScenarioDetailsFields>[0]["defaults"];
-  canEdit: boolean;
 }) {
   const fetcher = useFetcher<typeof action>();
   const errors: Errors = fetcher.data?.errors;
   return (
     <fetcher.Form method="post">
-      <fieldset disabled={!canEdit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <ScenarioDetailsFields defaults={details} errors={errors} />
-        {canEdit ? (
-          <div>
-            <button
-              type="submit"
-              name="intent"
-              value="details"
-              className={BUTTON_CLASSES}
-            >
-              Save Scenario
-            </button>
-          </div>
-        ) : null}
-      </fieldset>
+        <div>
+          <button
+            type="submit"
+            name="intent"
+            value="details"
+            className={BUTTON_CLASSES}
+          >
+            Save Scenario
+          </button>
+        </div>
+      </div>
     </fetcher.Form>
   );
 }
 
 function PersonForm({
   person,
-  canEdit,
 }: {
   person: { id: string; name: string; birthYear: number };
-  canEdit: boolean;
 }) {
   const fetcher = useFetcher<typeof action>();
   const errors: Errors = fetcher.data?.errors;
   return (
     <fetcher.Form method="post">
-      <fieldset
-        disabled={!canEdit}
-        className="flex flex-wrap items-center gap-2"
-      >
+      <div className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="personId" value={person.id} />
         <PersonFields
           nameLabel={`Name of ${person.name}`}
@@ -149,29 +176,25 @@ function PersonForm({
           defaults={person}
           errors={errors}
         />
-        {canEdit ? (
-          <>
-            <button
-              type="submit"
-              name="intent"
-              value="updatePerson"
-              aria-label={`Save ${person.name}`}
-              className={BUTTON_CLASSES}
-            >
-              Save
-            </button>
-            <button
-              type="submit"
-              name="intent"
-              value="removePerson"
-              aria-label={`Remove ${person.name}`}
-              className="text-red-700 underline"
-            >
-              Remove
-            </button>
-          </>
-        ) : null}
-      </fieldset>
+        <button
+          type="submit"
+          name="intent"
+          value="updatePerson"
+          aria-label={`Save ${person.name}`}
+          className={BUTTON_CLASSES}
+        >
+          Save
+        </button>
+        <button
+          type="submit"
+          name="intent"
+          value="removePerson"
+          aria-label={`Remove ${person.name}`}
+          className="text-red-700 underline"
+        >
+          Remove
+        </button>
+      </div>
     </fetcher.Form>
   );
 }

@@ -27,7 +27,7 @@ async function createScenario(
 ) {
   await page.goto("/scenarios");
   await page.getByRole("link", { name: "New Scenario" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Scenario name").fill(name);
   await page.getByLabel("First Year").fill(String(firstYear));
   await page.getByLabel("Last Year").fill(String(lastYear));
   await page.getByLabel("Starting Balance").fill(String(startingBalance));
@@ -108,7 +108,7 @@ test.describe("Scenarios and their Household", () => {
     await expect(page.getByRole("listitem")).toHaveText(["Second", "First"]);
 
     await page.goto(`${firstUrl}/household`);
-    await page.getByLabel("Name", { exact: true }).fill("First, renamed");
+    await page.getByLabel("Scenario name").fill("First, renamed");
     await page.getByRole("button", { name: "Save Scenario" }).click();
     await expect(
       page.getByRole("heading", { name: "First, renamed" }),

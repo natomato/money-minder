@@ -134,7 +134,7 @@ test.describe("a private Scenario is only open to its owner", () => {
 
       const ownersView = await ownerPage(browser);
       await ownersView.goto(`/scenarios/${scenarioId}/household`);
-      await expect(ownersView.getByLabel("Name", { exact: true })).toHaveValue(
+      await expect(ownersView.getByLabel("Scenario name")).toHaveValue(
         "Retire Early",
       );
     });
