@@ -34,11 +34,6 @@ function momentRow(page: Page, name: string) {
     .getByRole("listitem", { name, exact: true });
 }
 
-async function deleteMoment(page: Page, name: string) {
-  await momentRow(page, name).getByRole("button", { name: "Delete" }).click();
-  await expect(momentRow(page, name)).toHaveCount(0);
-}
-
 test.describe("Calculated Moments", () => {
   let email: string;
 
@@ -113,45 +108,40 @@ test.describe("Calculated Moments", () => {
     await expect(row.getByRole("status", { name: "Year" })).toHaveText("2027");
   });
 
-  test("deleting a source removes it from the Calculated Moment", async ({
+  test("deleting a Moment used by a Stream is refused and shows the Stream's name", async ({
     page,
   }) => {
     const { scenario, stream } =
       await createScenarioWithCalculatedMoment(email);
     await page.goto(`/scenarios/${scenario.id}`);
 
-    await deleteMoment(page, "Bob dies");
-
     const row = momentRow(page, "First Person dies");
-    await expect(row).toContainText("earliest of Alice dies");
-    await expect(row.getByRole("status", { name: "Year" })).toHaveText("2028");
-    // The Stream anchored to the Calculated Moment follows its new Year.
-    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2028);
+    await row.getByRole("button", { name: "Delete" }).click();
+
+    await expect(row.getByRole("alert")).toContainText("in use");
+    await expect(row.getByRole("list", { name: "Used by" })).toHaveText(
+      "Stream: Care",
+    );
+    await page.reload();
+    await expect(row).toBeVisible();
+    expect(await firstYearOnChart(page, stream.id)).toBe(2026);
   });
 
-  test("deleting the only source keeps the Calculated Moment and its Streams at the same Year", async ({
+  test("deleting a source of a Calculated Moment is refused and names the Calculated Moment", async ({
     page,
   }) => {
-    const { scenario, stream } = await createScenarioWithCalculatedMoment(
-      email,
-      ["Alice dies"],
-    );
+    const { scenario } = await createScenarioWithCalculatedMoment(email);
     await page.goto(`/scenarios/${scenario.id}`);
-    expect(await firstYearOnChart(page, stream.id)).toBe(2028);
 
-    await deleteMoment(page, "Alice dies");
+    const bob = momentRow(page, "Bob dies");
+    await bob.getByRole("button", { name: "Delete" }).click();
 
-    // It is now a Moment with a fixed Year, at the Year it had.
-    const row = momentRow(page, "First Person dies");
-    await expect(row.getByLabel("Year", { exact: true })).toHaveValue("2028");
-    await page.reload();
-    await expect(row.getByLabel("Year", { exact: true })).toHaveValue("2028");
-    expect(await firstYearOnChart(page, stream.id)).toBe(2028);
-
-    // Its Streams stay anchored to it: moving it moves them.
-    await row.getByLabel("Year", { exact: true }).fill("2025");
-    await row.getByLabel("Year", { exact: true }).press("Enter");
-    await expect.poll(() => firstYearOnChart(page, stream.id)).toBe(2025);
+    await expect(bob.getByRole("list", { name: "Used by" })).toHaveText(
+      "Calculated Moment: First Person dies",
+    );
+    await expect(momentRow(page, "First Person dies")).toContainText(
+      "earliest of Bob dies, Alice dies",
+    );
   });
 
   test("a calculation the rules forbid is refused with a message saying why", async ({
@@ -204,24 +194,5 @@ test.describe("Calculated Moments", () => {
       expect(response.status(), JSON.stringify(form)).toBe(400);
       expect(await response.text()).toMatch(message);
     }
-  });
-
-  test("deleting a Moment with no Year leaves its Streams at the Scenario's first Year", async ({
-    page,
-  }) => {
-    // A Calculated Moment with no sources has no Year.
-    const { scenario, stream } = await createScenarioWithCalculatedMoment(
-      email,
-      [],
-    );
-    await page.goto(`/scenarios/${scenario.id}`);
-    await expect(momentRow(page, "First Person dies")).toContainText("no Year");
-
-    await deleteMoment(page, "First Person dies");
-
-    await page.reload();
-    await expect(momentRow(page, "First Person dies")).toHaveCount(0);
-    // No longer an Empty Stream: it's drawn from 2024.
-    expect(await firstYearOnChart(page, stream.id)).toBe(2024);
   });
 });

@@ -8,7 +8,7 @@ import {
 } from "./edits";
 
 function scenario(overrides: Partial<EditableScenario> = {}): EditableScenario {
-  return { firstYear: 2025, moments: [], streams: [], ...overrides };
+  return { moments: [], streams: [], ...overrides };
 }
 
 function simple(id: string, year: number): EditableMoment {
@@ -180,110 +180,74 @@ test("a source of a Calculated Moment can move to another Year", () => {
   );
 });
 
-test("deleting a Moment turns the Stream ends anchored to it into Year Anchors at its Year", () => {
-  const retire = simple("retire", 2040);
-  const pension = stream({
-    start: { kind: "moment", momentId: "retire" },
-    stop: { kind: "moment", momentId: "bob-dies" },
-  });
-  const salary = stream({
-    id: "salary",
-    name: "Salary",
+test("deleting a Moment in use is refused, listing the Streams and Calculated Moments that use it (use case 20)", () => {
+  const moveToOhio = { ...simple("move-to-ohio", 2030), name: "Move to Ohio" };
+  // 1 Year after "Move to Ohio" once Offset Moments exist; for now a
+  // Calculated Moment with "Move to Ohio" as its only source.
+  const sellOldHouse = {
+    ...compared("sell-old-house", "latest", ["move-to-ohio"]),
+    name: "Sell the old house",
+  };
+  const alicesJob = stream({
+    id: "alices-job",
+    name: "Alice's job",
     start: { kind: "year", year: 2025 },
-    stop: { kind: "moment", momentId: "retire" },
+    stop: { kind: "moment", momentId: "move-to-ohio" },
   });
-  const nursingHome = stream({
-    id: "nursing-home",
-    name: "Nursing home",
-    start: { kind: "length", years: 3 },
+  const ohioRent = stream({
+    id: "ohio-rent",
+    name: "Ohio rent",
+    start: { kind: "moment", momentId: "move-to-ohio" },
     stop: { kind: "moment", momentId: "bob-dies" },
   });
+  const ohioTaxes = stream({
+    id: "ohio-taxes",
+    name: "Ohio taxes",
+    start: { kind: "moment", momentId: "move-to-ohio" },
+    stop: { kind: "length", years: 10 },
+  });
+  const pension = stream();
 
   const result = deleteMoment(
     scenario({
-      moments: [retire, bobDies],
-      streams: [pension, salary, nursingHome],
+      moments: [moveToOhio, bobDies, sellOldHouse],
+      streams: [alicesJob, pension, ohioRent, ohioTaxes],
     }),
+    "move-to-ohio",
+  );
+
+  expect(result).toEqual(
+    new Refusal(
+      "Move to Ohio is in use, so it can't be deleted. Change what uses it first",
+      [
+        "Stream: Alice's job",
+        "Stream: Ohio rent",
+        "Stream: Ohio taxes",
+        "Calculated Moment: Sell the old house",
+      ],
+    ),
+  );
+});
+
+test("a Moment nothing uses can be deleted", () => {
+  const retire = simple("retire", 2040);
+  const pension = stream({ stop: { kind: "moment", momentId: "bob-dies" } });
+
+  const result = deleteMoment(
+    scenario({ moments: [retire, bobDies], streams: [pension] }),
     "retire",
   );
 
-  expect(result).toEqual(
-    scenario({
-      moments: [bobDies],
-      streams: [
-        {
-          ...pension,
-          start: { kind: "year", year: 2040 },
-          stop: { kind: "moment", momentId: "bob-dies" },
-        },
-        {
-          ...salary,
-          start: { kind: "year", year: 2025 },
-          stop: { kind: "year", year: 2040 },
-        },
-        nursingHome,
-      ],
-    }),
-  );
+  expect(result).toEqual(scenario({ moments: [bobDies], streams: [pension] }));
 });
 
-test("deleting a Calculated Moment with no Year turns the Stream ends anchored to it into Year Anchors at the first Year", () => {
-  const noYear = compared("no-year", "latest", ["carol-dies"]);
-  const solo = stream({
-    id: "solo",
-    name: "Solo living",
-    start: { kind: "moment", momentId: "no-year" },
-    stop: { kind: "length", years: 5 },
-  });
-
-  const result = deleteMoment(
-    scenario({ firstYear: 2025, moments: [noYear], streams: [solo] }),
-    "no-year",
-  );
-
-  expect(result).toEqual(
-    scenario({
-      firstYear: 2025,
-      moments: [],
-      streams: [{ ...solo, start: { kind: "year", year: 2025 } }],
-    }),
-  );
-});
-
-test("deleting a source of a Calculated Moment removes it from the Calculated Moment's sources", () => {
+test("a Calculated Moment nothing uses can be deleted, leaving its sources", () => {
   const result = deleteMoment(
     scenario({ moments: [aliceDies, bobDies, firstDies] }),
-    "bob-dies",
+    "first-dies",
   );
 
-  expect(result).toEqual(
-    scenario({
-      moments: [aliceDies, compared("first-dies", "earliest", ["alice-dies"])],
-    }),
-  );
-});
-
-test("deleting the only source of a Calculated Moment leaves it a Moment with a fixed Year at the Year it had", () => {
-  const lastDies = compared("last-dies", "latest", ["bob-dies"]);
-
-  const result = deleteMoment(
-    scenario({ moments: [bobDies, lastDies] }),
-    "bob-dies",
-  );
-
-  expect(result).toEqual(
-    scenario({
-      moments: [
-        {
-          id: "last-dies",
-          name: "last-dies",
-          color: "red",
-          year: 2050,
-          calculation: null,
-        },
-      ],
-    }),
-  );
+  expect(result).toEqual(scenario({ moments: [aliceDies, bobDies] }));
 });
 
 test("deleting a Moment the Scenario doesn't have changes nothing", () => {
