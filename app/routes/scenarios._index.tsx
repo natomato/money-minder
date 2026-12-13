@@ -15,6 +15,12 @@ export default function ScenarioList() {
   return (
     <section className="flex bg-white">
       <div className="flex-1 p-6">
+        <Link
+          to="new"
+          className="mb-4 inline-block rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:bg-blue-400"
+        >
+          New Scenario
+        </Link>
         {scenarios.length === 0 ? (
           <p className="p-4">No Scenarios yet</p>
         ) : (

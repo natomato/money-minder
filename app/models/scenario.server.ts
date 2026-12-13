@@ -1,6 +1,14 @@
-import type { Moment, Prisma, Scenario, Stream, User } from "@prisma/client";
+import type {
+  Moment,
+  Person,
+  Prisma,
+  Scenario,
+  Stream,
+  User,
+} from "@prisma/client";
 
 import { prisma } from "~/db.server";
+import type { PersonDetails, ScenarioDetails } from "~/scenario/household-form";
 import type {
   Anchor,
   CalculatedMomentRule,
@@ -12,7 +20,7 @@ import type {
 import { projectScenario, resolveMoments } from "~/scenario/projection";
 
 const SCENARIO_INCLUDE = {
-  people: true,
+  people: { orderBy: { createdAt: "asc" } },
   moments: { include: { sources: true } },
   streams: true,
 } satisfies Prisma.ScenarioInclude;
@@ -66,6 +74,9 @@ export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
     id: record.id,
     name: record.name,
     shared: record.shared,
+    firstYear: record.firstYear,
+    lastYear: record.lastYear,
+    startingBalance: record.startingBalance,
     people: record.people,
     ...projection,
     moments: record.moments.map((moment): ScenarioMoment => ({
@@ -355,6 +366,72 @@ async function canUseCalculation(
     where: { sourceMomentId: id },
   });
   return usedAsSource === 0;
+}
+
+/** Creates a Scenario with its Household, owned by the user creating it. */
+export function createScenario(
+  ownerId: User["id"],
+  details: ScenarioDetails,
+  people: PersonDetails[],
+) {
+  return prisma.scenario.create({
+    data: { ...details, ownerId, people: { create: people } },
+    select: { id: true },
+  });
+}
+
+/** Renames a Scenario and changes its timeline and Starting Balance. */
+export function changeScenarioDetails(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  details: ScenarioDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    await tx.scenario.update({ where: { id: scenarioId }, data: details });
+    return null;
+  });
+}
+
+/** Adds a Person to a Scenario's Household. */
+export function addPerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  person: PersonDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    await tx.person.create({ data: { ...person, scenarioId } });
+    return null;
+  });
+}
+
+/** Changes the name and birth year of a Person in a Scenario's Household. */
+export function updatePerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  personId: Person["id"],
+  person: PersonDetails,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.person.updateMany({
+      where: { id: personId, scenarioId },
+      data: person,
+    });
+    return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+/** Removes a Person from a Scenario's Household. */
+export function removePerson(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  personId: Person["id"],
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.person.deleteMany({
+      where: { id: personId, scenarioId },
+    });
+    return count > 0 ? null : NOT_FOUND;
+  });
 }
 
 function accessTo(

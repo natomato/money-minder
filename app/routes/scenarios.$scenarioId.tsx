@@ -1,6 +1,7 @@
 import type { LoaderFunctionArgs } from "react-router";
 import {
   data,
+  Link,
   NavLink,
   Outlet,
   useLoaderData,
@@ -43,9 +44,16 @@ export default function ChartPage() {
 
   return (
     <main className="m-4 flex flex-col gap-4">
-      <h1 className="text-2xl">
-        <NavLink to=".">{scenario.name}</NavLink>
-      </h1>
+      <div className="flex items-baseline gap-4">
+        <h1 className="text-2xl">
+          <NavLink to=".">{scenario.name}</NavLink>
+        </h1>
+        {canEdit ? (
+          <Link to="household" className="text-blue-700 underline">
+            Edit Household
+          </Link>
+        ) : null}
+      </div>
       {canEdit ? (
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
