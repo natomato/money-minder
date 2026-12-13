@@ -87,11 +87,13 @@ export default function StreamEditor() {
 
   const isIncome = stream.direction === "income";
 
+  if (!canEdit) return <StreamDetails stream={stream} />;
+
   return (
     <section id="stream-editor" key={stream.id}>
       <h3 className="text-2xl font-bold">{stream.name}</h3>
       <Form method="post">
-        <fieldset disabled={!canEdit} className="flex w-full flex-col gap-2">
+        <fieldset className="flex w-full flex-col gap-2">
           <div>
             <label className="flex w-full flex-col gap-1">
               <span>Name: </span>
@@ -165,16 +167,14 @@ export default function StreamEditor() {
             <div className="pt-1 text-red-700">{errors.form}</div>
           ) : null}
 
-          {canEdit ? (
-            <div className="text-right">
-              <button
-                type="submit"
-                className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:bg-blue-400"
-              >
-                Save
-              </button>
-            </div>
-          ) : null}
+          <div className="text-right">
+            <button
+              type="submit"
+              className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:bg-blue-400"
+            >
+              Save
+            </button>
+          </div>
         </fieldset>
       </Form>
     </section>
@@ -182,6 +182,32 @@ export default function StreamEditor() {
 }
 
 type LoadedStream = ReturnType<typeof useLoaderData<typeof loader>>["stream"];
+
+/** A Stream for someone who can view its Scenario but not edit it. */
+function StreamDetails({ stream }: { stream: LoadedStream }) {
+  const isIncome = stream.direction === "income";
+  return (
+    <section id="stream-details" key={stream.id}>
+      <h3 className="text-2xl font-bold">{stream.name}</h3>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+        <dt>Income or Expense:</dt>
+        <dd>{isIncome ? "Income" : "Expense"}</dd>
+        <dt>Per month:</dt>
+        <dd className={isIncome ? "" : "text-red-500"}>
+          {moneyFormat(Math.round(stream.amountPerYear / 12))}
+        </dd>
+        <dt>Per Year:</dt>
+        <dd className={isIncome ? "" : "text-red-500"}>
+          {moneyFormat(stream.amountPerYear)}
+        </dd>
+        <dt>Start:</dt>
+        <dd>{describeStartOrStop("start", stream)}</dd>
+        <dt>Stop:</dt>
+        <dd>{describeStartOrStop("stop", stream)}</dd>
+      </dl>
+    </section>
+  );
+}
 
 /** How a Stream's start or stop is set, in glossary terms. */
 function describeStartOrStop(

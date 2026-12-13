@@ -56,6 +56,7 @@ export async function loadScenario(id: Scenario["id"], viewer: Viewer) {
   const scenario = {
     id: record.id,
     name: record.name,
+    shared: record.shared,
     moments: record.moments,
     ...projection,
   };
@@ -143,6 +144,21 @@ export function updateStream(
       data: { name, direction, amountPerYear },
     });
     return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+/**
+ * Turns sharing on or off. A shared Scenario can be viewed, not edited, by
+ * anyone with its link; a private one is "not found" to everyone but its owner.
+ */
+export function setSharing(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  shared: Scenario["shared"],
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    await tx.scenario.update({ where: { id: scenarioId }, data: { shared } });
+    return null;
   });
 }
 

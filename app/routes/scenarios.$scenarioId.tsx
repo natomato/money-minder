@@ -11,6 +11,7 @@ import {
 } from "react-router";
 import invariant from "tiny-invariant";
 
+import { Sharing } from "~/components/sharing";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
 import { getUserId } from "~/session.server";
 import { shorten } from "~/utils";
@@ -186,7 +187,7 @@ const Grid: React.FC<PropsWithChildren<GridProps>> = ({
 
 type NoRowBarProps = Omit<BarProps, "row">;
 export default function ChartPage() {
-  const { scenario } = useLoaderData<typeof loader>();
+  const { scenario, canEdit } = useLoaderData<typeof loader>();
 
   const gridCols = scenario.years.length;
   const firstYear = scenario.years[0];
@@ -235,6 +236,9 @@ export default function ChartPage() {
       <h1 className="mb-4 text-2xl">
         <NavLink to=".">{scenario.name}</NavLink>
       </h1>
+      {canEdit ? (
+        <Sharing scenarioId={scenario.id} shared={scenario.shared} />
+      ) : null}
       <section className="h-80 w-full font-sans text-2xl">
         <Grid rows={incomes.length} cols={gridCols}>
           {incomes.map((income, index) => (
