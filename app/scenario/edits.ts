@@ -88,12 +88,22 @@ export interface EditableMoment {
   deathOf?: string;
 }
 
+/**
+ * An Anchor as a Stream stores it: also when it was linked to its Moment, as
+ * its place (`linkOrder`) in the order the Scenario's Anchors were linked.
+ * The default for a new Anchor depends on which Stream linked to a Moment
+ * first (see `defaultInclusive`).
+ */
+export interface LinkedAnchor extends Anchor {
+  linkOrder: number;
+}
+
 /** A Stream as edits see it: what it is called, and its start and stop. */
 export interface EditableStream {
   id: string;
   name: string;
-  start: Anchor | Length;
-  stop: Anchor | Length;
+  start: LinkedAnchor | Length;
+  stop: LinkedAnchor | Length;
 }
 
 /** A Scenario's Moments and Streams. */
@@ -461,7 +471,9 @@ function toStream(
     moments.push(moment);
     return moment;
   };
-  const endpoint = (side: Side): Anchor | Length => {
+  const stored = scenario.streams.find((s) => s.id === edit.id);
+  let nextLinkOrder = nextLinkOrderIn(scenario);
+  const endpoint = (side: Side): LinkedAnchor | Length => {
     const choice = edit[side];
     if (choice.kind === "length") return choice;
     const momentId =
@@ -471,7 +483,14 @@ function toStream(
     const inclusive =
       choice.inclusive ??
       storedOrDefaultInclusive(scenario, edit.id, side, momentId);
-    return { kind: "moment", momentId, inclusive };
+    // An Anchor that stays linked to the same Moment keeps its place in the
+    // order of linking; a new link comes after every other.
+    const storedEndpoint = stored?.[side];
+    const linkOrder =
+      storedEndpoint && isAnchoredTo(storedEndpoint, momentId)
+        ? storedEndpoint.linkOrder
+        : nextLinkOrder++;
+    return { kind: "moment", momentId, inclusive, linkOrder };
   };
   const start = endpoint("start");
   const stop = endpoint("stop");
@@ -502,9 +521,10 @@ export function storedOrDefaultInclusive(
  * Whether a Stream newly linked to a Moment on one side is Inclusive by
  * default (ADR-0004). The first Stream linked to a Moment is Inclusive. A
  * later Stream on the opposite side to the first is Exclusive, so a handover
- * Year counts once; on the same side it is Inclusive. "First" is the first of
- * the Scenario's other Streams, in order, anchored to the Moment, checking
- * its start before its stop.
+ * Year counts once; on the same side it is Inclusive. "First" is the Anchor
+ * of the Scenario's other Streams that linked to the Moment first (see
+ * `LinkedAnchor`); Anchors that linked at the same place go by the order of
+ * Streams, start before stop.
  */
 export function defaultInclusive(
   { streams }: { streams: Pick<EditableStream, "id" | "start" | "stop">[] },
@@ -512,12 +532,31 @@ export function defaultInclusive(
   side: Side,
   momentId: string,
 ): boolean {
-  for (const stream of streams) {
-    if (stream.id === streamId) continue;
-    if (isAnchoredTo(stream.start, momentId)) return side === "start";
-    if (isAnchoredTo(stream.stop, momentId)) return side === "stop";
-  }
-  return true;
+  const links = streams
+    .filter((stream) => stream.id !== streamId)
+    .flatMap((stream) =>
+      SIDES.flatMap((linkedSide) => {
+        const endpoint = stream[linkedSide];
+        return isAnchoredTo(endpoint, momentId)
+          ? [{ side: linkedSide, linkOrder: endpoint.linkOrder }]
+          : [];
+      }),
+    );
+  // A stable sort keeps the order of Streams for Anchors linked at the same place.
+  const [first] = links.sort((a, b) => a.linkOrder - b.linkOrder);
+  return first ? first.side === side : true;
+}
+
+const SIDES: readonly Side[] = ["start", "stop"];
+
+/** The place in the order of linking that the Scenario's next new Anchor takes. */
+function nextLinkOrderIn({ streams }: EditableScenario): number {
+  const linkOrders = streams.flatMap(({ start, stop }) =>
+    [start, stop].flatMap((endpoint) =>
+      endpoint.kind === "moment" ? [endpoint.linkOrder] : [],
+    ),
+  );
+  return Math.max(0, ...linkOrders) + 1;
 }
 
 /**
@@ -738,10 +777,10 @@ function withLastPersonDies(
   );
 }
 
-function isAnchoredTo(
-  endpoint: Anchor | Length,
+function isAnchoredTo<A extends Anchor>(
+  endpoint: A | Length,
   id: string,
-): endpoint is Anchor {
+): endpoint is A {
   return endpoint.kind === "moment" && endpoint.momentId === id;
 }
 

@@ -134,6 +134,9 @@ model Stream {
   startMomentId  String?
   /// Whether the start Anchor is at its Moment (true) or after it (false).
   startInclusive Boolean @default(true)
+  /// When the start Anchor was linked to its Moment: its place in the order
+  /// the Scenario's Anchors were linked. Null for a Length.
+  startLinkOrder Int?
   startLength    Int?
 
   stopKind      String
@@ -141,6 +144,9 @@ model Stream {
   stopMomentId  String?
   /// Whether the stop Anchor runs through its Moment (true) or until it (false).
   stopInclusive Boolean @default(true)
+  /// When the stop Anchor was linked to its Moment: its place in the order
+  /// the Scenario's Anchors were linked. Null for a Length.
+  stopLinkOrder Int?
   stopLength    Int?
 
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)

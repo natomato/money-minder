@@ -1,4 +1,9 @@
-import type { EditableMoment, EditableScenario, EditableStream } from "./edits";
+import type {
+  EditableMoment,
+  EditableScenario,
+  EditableStream,
+  EndpointChoice,
+} from "./edits";
 import {
   addMoment,
   addPerson,
@@ -59,7 +64,7 @@ function stream(overrides: Partial<EditableStream> = {}): EditableStream {
   return {
     id: "pension",
     name: "Pension",
-    start: { kind: "moment", momentId: "now", inclusive: true },
+    start: { kind: "moment", momentId: "now", inclusive: true, linkOrder: 0 },
     stop: { kind: "length", years: 10 },
     ...overrides,
   };
@@ -197,19 +202,39 @@ test("deleting a Moment in use is refused, listing the Streams and Calculated Mo
   const alicesJob = stream({
     id: "alices-job",
     name: "Alice's job",
-    start: { kind: "moment", momentId: "now", inclusive: true },
-    stop: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
+    start: { kind: "moment", momentId: "now", inclusive: true, linkOrder: 0 },
+    stop: {
+      kind: "moment",
+      momentId: "move-to-ohio",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
   const ohioRent = stream({
     id: "ohio-rent",
     name: "Ohio rent",
-    start: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
-    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+    start: {
+      kind: "moment",
+      momentId: "move-to-ohio",
+      inclusive: true,
+      linkOrder: 0,
+    },
+    stop: {
+      kind: "moment",
+      momentId: "bob-dies",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
   const ohioTaxes = stream({
     id: "ohio-taxes",
     name: "Ohio taxes",
-    start: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
+    start: {
+      kind: "moment",
+      momentId: "move-to-ohio",
+      inclusive: true,
+      linkOrder: 0,
+    },
     stop: { kind: "length", years: 10 },
   });
   const pension = stream();
@@ -238,7 +263,12 @@ test("deleting a Moment in use is refused, listing the Streams and Calculated Mo
 test("a Moment nothing uses can be deleted", () => {
   const retire = simple("retire", 2040);
   const pension = stream({
-    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+    stop: {
+      kind: "moment",
+      momentId: "bob-dies",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
 
   const result = deleteMoment(
@@ -266,7 +296,12 @@ test("deleting a Moment the Scenario doesn't have changes nothing", () => {
 
 test("the uses of a Moment are the Streams anchored to it and the Calculated Moments it is an input of", () => {
   const pension = stream({
-    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+    stop: {
+      kind: "moment",
+      momentId: "bob-dies",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
   const salary = stream({ id: "salary", name: "Salary" });
 
@@ -325,6 +360,7 @@ test("a typed Year becomes a Simple Moment created for the Stream, named after t
             kind: "moment",
             momentId: "camper-loan-starts",
             inclusive: true,
+            linkOrder: 1,
           },
           stop: { kind: "length", years: 7 },
         },
@@ -346,7 +382,12 @@ test("deleting a Stream deletes the Moment created for it (use case 3)", () => {
   const landSale = stream({
     id: "land-sale",
     name: "Land sale",
-    start: { kind: "moment", momentId: "sell-cleveland-land", inclusive: true },
+    start: {
+      kind: "moment",
+      momentId: "sell-cleveland-land",
+      inclusive: true,
+      linkOrder: 0,
+    },
     stop: { kind: "length", years: 1 },
   });
   const before = scenario({
@@ -382,7 +423,11 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
       id: "camper-insurance",
       name: "Camper insurance",
       color: "BLUE",
-      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
+      start: {
+        kind: "moment",
+        momentId: "buy-camper",
+        inclusive: true,
+      },
       stop: { kind: "typedYear", year: 2039 },
     },
     ids("sell-camper"),
@@ -401,7 +446,11 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
       id: "camper-purchase",
       name: "Camper purchase",
       color: "RED",
-      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
+      start: {
+        kind: "moment",
+        momentId: "buy-camper",
+        inclusive: true,
+      },
       stop: { kind: "length", years: 1 },
     },
     ids(),
@@ -435,8 +484,18 @@ test("a shared Moment created for a Stream stays when that Stream is deleted, ev
 test("Moments the user created on their own stay when the last Stream using them is deleted", () => {
   const retire = { ...simple("retire", 2040), name: "Retire" };
   const pension = stream({
-    start: { kind: "moment", momentId: "retire", inclusive: true },
-    stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
+    start: {
+      kind: "moment",
+      momentId: "retire",
+      inclusive: true,
+      linkOrder: 0,
+    },
+    stop: {
+      kind: "moment",
+      momentId: "bob-dies",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
 
   const after = deleteStream(
@@ -452,7 +511,12 @@ test("a Moment created for a Stream goes when the Stream is changed to no longer
   const salary = stream({
     id: "salary",
     name: "Salary",
-    stop: { kind: "moment", momentId: "salary-stops", inclusive: true },
+    stop: {
+      kind: "moment",
+      momentId: "salary-stops",
+      inclusive: true,
+      linkOrder: 0,
+    },
   });
 
   const after = updateStream(
@@ -483,7 +547,12 @@ test("a Moment created for a Stream goes when the Stream is changed to no longer
       streams: [
         {
           ...salary,
-          stop: { kind: "moment", momentId: "salary-stops-2", inclusive: true },
+          stop: {
+            kind: "moment",
+            momentId: "salary-stops-2",
+            inclusive: true,
+            linkOrder: 1,
+          },
         },
       ],
     }),
@@ -633,7 +702,12 @@ describe("the default for a new Anchor", () => {
   test("a later Stream on the same side as the first is Inclusive", () => {
     const retire = { ...simple("retire", 2040), name: "Retire" };
     const pension = stream({
-      start: { kind: "moment", momentId: "retire", inclusive: true },
+      start: {
+        kind: "moment",
+        momentId: "retire",
+        inclusive: true,
+        linkOrder: 0,
+      },
     });
 
     const result = addStream(
@@ -659,8 +733,13 @@ describe("the default for a new Anchor", () => {
     const salary = stream({
       id: "salary",
       name: "Salary",
-      start: { kind: "moment", momentId: "now", inclusive: true },
-      stop: { kind: "moment", momentId: "retire", inclusive: true },
+      start: { kind: "moment", momentId: "now", inclusive: true, linkOrder: 0 },
+      stop: {
+        kind: "moment",
+        momentId: "retire",
+        inclusive: true,
+        linkOrder: 0,
+      },
     });
 
     const result = addStream(
@@ -669,7 +748,11 @@ describe("the default for a new Anchor", () => {
         id: "pension",
         name: "Pension",
         color: "GREEN",
-        start: { kind: "moment", momentId: "retire", inclusive: true },
+        start: {
+          kind: "moment",
+          momentId: "retire",
+          inclusive: true,
+        },
         stop: { kind: "typedYear", year: 2050, inclusive: false },
       },
       ids("pension-stops"),
@@ -707,6 +790,7 @@ describe("the default for a new Anchor", () => {
       kind: "moment",
       momentId: "move-into-duplex",
       inclusive: false,
+      linkOrder: 4,
     });
     expect(inclusiveChoices(afterSave)).toEqual({
       "Current living start": true,
@@ -722,13 +806,23 @@ describe("the default for a new Anchor", () => {
     const alicesJob = stream({
       id: "alices-job",
       name: "Alice's job",
-      start: { kind: "moment", momentId: "now", inclusive: true },
-      stop: { kind: "moment", momentId: "move-to-ohio", inclusive: true },
+      start: { kind: "moment", momentId: "now", inclusive: true, linkOrder: 0 },
+      stop: {
+        kind: "moment",
+        momentId: "move-to-ohio",
+        inclusive: true,
+        linkOrder: 0,
+      },
     });
     const ohioRent = stream({
       id: "ohio-rent",
       name: "Ohio rent",
-      start: { kind: "moment", momentId: "now", inclusive: false },
+      start: {
+        kind: "moment",
+        momentId: "now",
+        inclusive: false,
+        linkOrder: 0,
+      },
       stop: { kind: "length", years: 5 },
     });
 
@@ -751,6 +845,50 @@ describe("the default for a new Anchor", () => {
       "Alice's job start": true,
       "Alice's job stop": true,
       "Ohio rent start": false,
+    });
+  });
+
+  test("the first Stream linked to a Moment is the one that linked first, so an older Stream anchored to it later isn't first", () => {
+    const retire = { ...simple("retire", 2040), name: "Retire" };
+    const edit = (
+      id: string,
+      name: string,
+      start: EndpointChoice,
+      stop: EndpointChoice,
+    ) => ({ id, name, color: "BLUE", start, stop });
+    const atNow: EndpointChoice = { kind: "moment", momentId: "now" };
+    const atRetire: EndpointChoice = { kind: "moment", momentId: "retire" };
+    const tenYears: EndpointChoice = { kind: "length", years: 10 };
+
+    // Salary is the oldest Stream, but links to "Retire" only after Pension.
+    let current = addStream(
+      scenario({ moments: [nowMoment, retire] }),
+      edit("salary", "Salary", atNow, tenYears),
+      ids(),
+    ) as EditableScenario;
+    current = addStream(
+      current,
+      edit("pension", "Pension", atRetire, tenYears),
+      ids(),
+    ) as EditableScenario;
+    current = updateStream(
+      current,
+      edit("salary", "Salary", atNow, atRetire),
+      ids(),
+    ) as EditableScenario;
+    current = addStream(
+      current,
+      edit("bridge-loan", "Bridge loan", atNow, atRetire),
+      ids(),
+    ) as EditableScenario;
+
+    // Pension's start linked first, so a later stop runs until "Retire".
+    expect(inclusiveChoices(current)).toEqual({
+      "Salary start": true,
+      "Salary stop": false,
+      "Pension start": true,
+      "Bridge loan start": true,
+      "Bridge loan stop": false,
     });
   });
 });
@@ -942,7 +1080,12 @@ describe('the timeline: "Now", the Death Moments and "Last Person dies"', () => 
     };
     const pension = stream({
       name: "Alice's pension",
-      stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
+      stop: {
+        kind: "moment",
+        momentId: "alice-dies",
+        inclusive: true,
+        linkOrder: 0,
+      },
     });
 
     const result = removePerson(
@@ -1167,13 +1310,28 @@ describe("Compared and Offset Moments", () => {
     const camperInsurance = stream({
       id: "camper-insurance",
       name: "Camper insurance",
-      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
-      stop: { kind: "moment", momentId: "sell-camper", inclusive: true },
+      start: {
+        kind: "moment",
+        momentId: "buy-camper",
+        inclusive: true,
+        linkOrder: 0,
+      },
+      stop: {
+        kind: "moment",
+        momentId: "sell-camper",
+        inclusive: true,
+        linkOrder: 0,
+      },
     });
     const camperPurchase = stream({
       id: "camper-purchase",
       name: "Camper purchase",
-      start: { kind: "moment", momentId: "buy-camper", inclusive: true },
+      start: {
+        kind: "moment",
+        momentId: "buy-camper",
+        inclusive: true,
+        linkOrder: 0,
+      },
       stop: { kind: "length", years: 1 },
     });
     const before = scenario({

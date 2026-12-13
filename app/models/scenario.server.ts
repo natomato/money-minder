@@ -319,7 +319,8 @@ function streamDetails({
 
 /**
  * A Stream's Endpoints as stored: each is a kind plus that kind's column,
- * and for an Anchor whether it is Inclusive (true for a Length, unused).
+ * and for an Anchor whether it is Inclusive (true for a Length, unused) and
+ * its place in the order of linking.
  */
 function endpointColumns({
   start,
@@ -329,10 +330,12 @@ function endpointColumns({
     startKind: start.kind,
     startMomentId: start.kind === "moment" ? start.momentId : null,
     startInclusive: start.kind === "moment" ? start.inclusive : true,
+    startLinkOrder: start.kind === "moment" ? start.linkOrder : null,
     startLength: start.kind === "length" ? start.years : null,
     stopKind: stop.kind,
     stopMomentId: stop.kind === "moment" ? stop.momentId : null,
     stopInclusive: stop.kind === "moment" ? stop.inclusive : true,
+    stopLinkOrder: stop.kind === "moment" ? stop.linkOrder : null,
     stopLength: stop.kind === "length" ? stop.years : null,
   };
 }
