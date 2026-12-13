@@ -18,6 +18,7 @@ export interface StreamDraft {
   name: string;
   color: string;
   direction: StreamInput["direction"];
+  amountPerYear: StreamInput["amountPerYear"];
   start: Anchor | Length;
   stop: Anchor | Length;
 }
@@ -84,7 +85,8 @@ export function StreamEditor({
 
   function onChange(event: FormEvent<HTMLFormElement>) {
     const formData = new FormData(event.currentTarget);
-    setAmountPerYear(parseAmountPerYear(formData));
+    const amount = parseAmountPerYear(formData);
+    setAmountPerYear(amount);
     const start = parseStartOrStop(formData, "start");
     const stop = parseStartOrStop(formData, "stop");
     if (!start || !stop) return;
@@ -94,6 +96,8 @@ export function StreamEditor({
       name: name || stream?.name || "New Stream",
       color: String(formData.get("color")),
       direction: formData.get("direction") === "expense" ? "expense" : "income",
+      // An amount that is not (yet) a valid one counts as nothing.
+      amountPerYear: Math.max(0, amount ?? 0),
       start,
       stop,
     });

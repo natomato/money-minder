@@ -152,7 +152,8 @@ test.describe("Scenarios and their Household", () => {
     await expect(ages(page, "Alicia")).toHaveCount(0);
     await expect(ages(page, "Bob")).toBeVisible();
 
-    await page.getByRole("link", { name: "Retire Early" }).click();
+    // The Balance panel stays in view, and up to date, beside the editor.
+    await expect(page.getByLabel("Scenario name")).toBeVisible();
     const balance = page.getByRole("region", { name: "Balance" });
     await expect(
       balance.getByRole("img", { name: /^Balance in / }),

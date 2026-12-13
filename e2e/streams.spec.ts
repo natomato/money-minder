@@ -147,6 +147,16 @@ test.describe("Stream editor", () => {
       .toEqual([2025, 2030]);
     await expect(startCap).toHaveAttribute("data-end-cap", "year");
 
+    // The Balance panel previews it too, amount included.
+    const balance = page.getByRole("region", { name: "Balance" });
+    await expect(
+      balance.getByRole("img", { name: "Balance in 2025: 10,000" }),
+    ).toBeVisible();
+    await editor(page).getByLabel("Amount", { exact: true }).fill("20000");
+    await expect(
+      balance.getByRole("img", { name: "Balance in 2025: 20,000" }),
+    ).toBeVisible();
+
     await editor(page).getByLabel("Name").fill("Early pension");
     await expect(
       page.getByRole("region", { name: "Streams" }).getByRole("link", {
@@ -157,6 +167,10 @@ test.describe("Stream editor", () => {
     // Nothing was saved.
     await page.goto(`/scenarios/${scenarioId}`);
     expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
+    // A Balance of 0 is a bar of no height: there, but not visible.
+    await expect(
+      balance.getByRole("img", { name: "Balance in 2025: 0" }),
+    ).toHaveCount(1);
   });
 
   test("a Stream can be anchored to a Calculated Moment, shown at its calculated Year", async ({
