@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The migration that turns Year Anchors into Moments created for their
-// Stream: a Scenario stored the old way keeps its Balance in every Year.
+// Stream, and the migrations after it: a Scenario stored the old way keeps
+// its Balance in every Year.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,10 +35,12 @@ afterEach(async () => {
 test("a Scenario stored with Year Anchors has the same Balance in every Year after migrating", async () => {
   const file = join(dir, "data.db");
   const db = new DatabaseSync(file);
-  const earlier = readdirSync(MIGRATIONS)
-    .filter((name) => /^\d/.test(name) && name < MIGRATION)
+  const migrations = readdirSync(MIGRATIONS)
+    .filter((name) => /^\d/.test(name))
     .sort();
-  for (const name of earlier) db.exec(migrationSql(name));
+  for (const name of migrations.filter((name) => name < MIGRATION)) {
+    db.exec(migrationSql(name));
+  }
 
   // 2024 to 2033, a Starting Balance of 10,000, and the Moment "Retire"
   // (2027), with Streams anchored to Years every way the old model allowed.
@@ -75,11 +78,9 @@ test("a Scenario stored with Year Anchors has the same Balance in every Year aft
     insertStream.run(id, id, direction, amount, ...ends);
   }
 
-  // This migration, then every later one, so today's client can read it.
-  const laterOrThis = readdirSync(MIGRATIONS)
-    .filter((name) => /^\d/.test(name) && name >= MIGRATION)
-    .sort();
-  for (const name of laterOrThis) db.exec(migrationSql(name));
+  for (const name of migrations.filter((name) => name >= MIGRATION)) {
+    db.exec(migrationSql(name));
+  }
   db.close();
 
   prisma = new PrismaClient({ datasourceUrl: `file:${file}` });
@@ -121,4 +122,12 @@ test("a Scenario stored with Year Anchors has the same Balance in every Year aft
     { name: "Retire", year: 2027, createdForStream: false },
     { name: "salary starts", year: 2024, createdForStream: true },
   ]);
+  // Every Anchor is Inclusive: each start is at its Moment, each stop
+  // through it.
+  const anchors = record.streams.flatMap((stream) => [
+    ...(stream.startKind === "moment" ? [stream.startInclusive] : []),
+    ...(stream.stopKind === "moment" ? [stream.stopInclusive] : []),
+  ]);
+  expect(anchors).toHaveLength(10);
+  expect(anchors.every((inclusive) => inclusive)).toBe(true);
 });

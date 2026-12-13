@@ -1,9 +1,20 @@
 import type { Anchor, ScenarioInput, StreamInput } from "./projection";
 import { projectScenario } from "./projection";
 
-/** An Anchor to a Simple Moment in this Year; `scenario` adds the Moment. */
+/**
+ * An Inclusive Anchor to a Simple Moment in this Year: a start at it or a
+ * stop through it. `scenario` adds the Moment.
+ */
 function at(year: number): Anchor {
-  return { kind: "moment", momentId: `moment-${year}` };
+  return { kind: "moment", momentId: `moment-${year}`, inclusive: true };
+}
+
+/**
+ * An Exclusive Anchor to a Simple Moment in this Year: a start after it or a
+ * stop until it. `scenario` adds the Moment.
+ */
+function exclusive(year: number): Anchor {
+  return { kind: "moment", momentId: `moment-${year}`, inclusive: false };
 }
 
 /**
@@ -67,8 +78,8 @@ test("a Stream contributes its amount in every Year it covers", () => {
 
 test("a Stream anchored to Moments moves when a Moment's Year moves", () => {
   const pension = income({
-    start: { kind: "moment", momentId: "retire" },
-    stop: { kind: "moment", momentId: "dies" },
+    start: { kind: "moment", momentId: "retire", inclusive: true },
+    stop: { kind: "moment", momentId: "dies", inclusive: true },
   });
   const before = projectScenario(
     scenario({
@@ -119,7 +130,7 @@ test("a Length at the start counts back from the stop", () => {
       streams: [
         income({
           start: { kind: "length", years: 3 },
-          stop: { kind: "moment", momentId: "sell-house" },
+          stop: { kind: "moment", momentId: "sell-house", inclusive: true },
         }),
       ],
     }),
@@ -139,7 +150,7 @@ test("a Stream whose stop is before its start is an Empty Stream: it adds nothin
       streams: [
         income({
           start: at(2033),
-          stop: { kind: "moment", momentId: "dies" },
+          stop: { kind: "moment", momentId: "dies", inclusive: true },
         }),
       ],
     }),
@@ -159,7 +170,7 @@ test("a Stream anchored to a missing Moment is an Empty Stream, not an error", (
     scenario({
       streams: [
         income({
-          start: { kind: "moment", momentId: "deleted" },
+          start: { kind: "moment", momentId: "deleted", inclusive: true },
           stop: { kind: "length", years: 2 },
         }),
       ],
@@ -317,19 +328,19 @@ test("a Stream with a Length below 1 is an Empty Stream", () => {
 test.each([
   {
     combination: "Moment to Year",
-    start: { kind: "moment", momentId: "retire" },
+    start: { kind: "moment", momentId: "retire", inclusive: true },
     stop: at(2033),
     covered: [0, 100, 100, 100, 0],
   },
   {
     combination: "Year to Moment",
     start: at(2030),
-    stop: { kind: "moment", momentId: "retire" },
+    stop: { kind: "moment", momentId: "retire", inclusive: true },
     covered: [100, 100, 0, 0, 0],
   },
   {
     combination: "Moment to Length",
-    start: { kind: "moment", momentId: "retire" },
+    start: { kind: "moment", momentId: "retire", inclusive: true },
     stop: { kind: "length", years: 2 },
     covered: [0, 100, 100, 0, 0],
   },
@@ -382,8 +393,8 @@ describe("Compared Moments", () => {
 
   test("moving a source Moment moves the Streams anchored to a Compared Moment", () => {
     const survivorPension = income({
-      start: { kind: "moment", momentId: "first-dies" },
-      stop: { kind: "moment", momentId: "last-dies" },
+      start: { kind: "moment", momentId: "first-dies", inclusive: true },
+      stop: { kind: "moment", momentId: "last-dies", inclusive: true },
     });
     const before = projectScenario(
       scenario({ moments, streams: [survivorPension] }),
@@ -416,7 +427,7 @@ describe("Compared Moments", () => {
         ],
         streams: [
           income({
-            start: { kind: "moment", momentId: "first-dies" },
+            start: { kind: "moment", momentId: "first-dies", inclusive: true },
             stop: { kind: "length", years: 5 },
           }),
         ],
@@ -439,16 +450,22 @@ describe("Offset Moments", () => {
     const nursingHome = income({
       id: "nursing-home",
       direction: "expense",
-      start: { kind: "moment", momentId: "move-to-nursing-home" },
-      stop: { kind: "moment", momentId: "bob-dies" },
+      start: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: true,
+      },
+      stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
     });
-    // Until "Move to nursing home" once Anchors can be Exclusive (#32); for
-    // now, through the Year before it.
     const lifestyle = income({
       id: "lifestyle",
       direction: "expense",
-      start: { kind: "moment", momentId: "now" },
-      stop: { kind: "moment", momentId: "year-before-nursing-home" },
+      start: { kind: "moment", momentId: "now", inclusive: true },
+      stop: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: false,
+      },
     });
 
     const projection = projectScenario(
@@ -459,7 +476,6 @@ describe("Offset Moments", () => {
           { id: "now", year: 2045 },
           { id: "bob-dies", year: 2050 },
           { id: "move-to-nursing-home", offsetOf: "bob-dies", years: -2 },
-          { id: "year-before-nursing-home", offsetOf: "bob-dies", years: -3 },
         ],
         streams: [nursingHome, lifestyle],
       }),
@@ -498,8 +514,12 @@ describe("Offset Moments", () => {
     ];
     const nursingHome = income({
       direction: "expense",
-      start: { kind: "moment", momentId: "move-to-nursing-home" },
-      stop: { kind: "moment", momentId: "last-dies" },
+      start: {
+        kind: "moment",
+        momentId: "move-to-nursing-home",
+        inclusive: true,
+      },
+      stop: { kind: "moment", momentId: "last-dies", inclusive: true },
     });
 
     const aliceLast = projectScenario(
@@ -568,19 +588,19 @@ describe("Empty Streams", () => {
             id: "alice-social-security",
             amountPerYear: 100,
             start: at(2030),
-            stop: { kind: "moment", momentId: "first-dies" },
+            stop: { kind: "moment", momentId: "first-dies", inclusive: true },
           }),
           income({
             id: "bob-social-security",
             amountPerYear: 200,
             start: at(2030),
-            stop: { kind: "moment", momentId: "bob-dies" },
+            stop: { kind: "moment", momentId: "bob-dies", inclusive: true },
           }),
           income({
             id: "alice-survivor-benefit",
             amountPerYear: 200,
-            start: { kind: "moment", momentId: "bob-dies" },
-            stop: { kind: "moment", momentId: "alice-dies" },
+            start: { kind: "moment", momentId: "bob-dies", inclusive: true },
+            stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
           }),
         ],
       }),
@@ -612,9 +632,6 @@ describe("Empty Streams", () => {
             rule: "latest",
             sourceIds: ["alice-dies", "bob-dies"],
           },
-          // The Year after "First Person dies": Solo living and the Survivor
-          // Benefit start after it.
-          { id: "after-first-dies", year: 2033 },
         ],
         streams: [
           income({
@@ -622,20 +639,28 @@ describe("Empty Streams", () => {
             direction: "expense",
             amountPerYear: 100,
             start: at(2030),
-            stop: { kind: "moment", momentId: "first-dies" },
+            stop: { kind: "moment", momentId: "first-dies", inclusive: true },
           }),
           income({
             id: "solo-living",
             direction: "expense",
             amountPerYear: 60,
-            start: { kind: "moment", momentId: "after-first-dies" },
-            stop: { kind: "moment", momentId: "last-dies" },
+            start: {
+              kind: "moment",
+              momentId: "first-dies",
+              inclusive: false,
+            },
+            stop: { kind: "moment", momentId: "last-dies", inclusive: true },
           }),
           income({
             id: "alice-survivor-benefit",
             amountPerYear: 50,
-            start: { kind: "moment", momentId: "after-first-dies" },
-            stop: { kind: "moment", momentId: "alice-dies" },
+            start: {
+              kind: "moment",
+              momentId: "first-dies",
+              inclusive: false,
+            },
+            stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
           }),
         ],
       }),
@@ -651,5 +676,190 @@ describe("Empty Streams", () => {
     expect(projection.yearly.map((y) => y.balance)).toEqual([
       900, 800, 700, 700, 700,
     ]);
+  });
+});
+
+describe("Inclusive and Exclusive Anchors", () => {
+  test.each([
+    {
+      anchors: "at 2031 through 2033",
+      start: at(2031),
+      stop: at(2033),
+      covered: [0, 100, 100, 100, 0],
+    },
+    {
+      anchors: "after 2031 through 2033",
+      start: exclusive(2031),
+      stop: at(2033),
+      covered: [0, 0, 100, 100, 0],
+    },
+    {
+      anchors: "at 2031 until 2033",
+      start: at(2031),
+      stop: exclusive(2033),
+      covered: [0, 100, 100, 0, 0],
+    },
+    {
+      anchors: "after 2031 until 2033",
+      start: exclusive(2031),
+      stop: exclusive(2033),
+      covered: [0, 0, 100, 0, 0],
+    },
+    {
+      anchors: "after 2031 until 2032",
+      start: exclusive(2031),
+      stop: exclusive(2032),
+      covered: [0, 0, 0, 0, 0],
+    },
+  ])(
+    "a Stream $anchors covers the Years its Anchors resolve to",
+    ({ start, stop, covered }) => {
+      const projection = projectScenario(
+        scenario({ streams: [income({ start, stop })] }),
+      );
+
+      expect(projection.streams[0].yearlyAmounts).toEqual(covered);
+    },
+  );
+
+  test("a Length of 3 after an Exclusive start in 2030 covers 2031 to 2033", () => {
+    const projection = projectScenario(
+      scenario({
+        streams: [
+          income({
+            start: exclusive(2030),
+            stop: { kind: "length", years: 3 },
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2031,
+      lastYear: 2033,
+      yearlyAmounts: [0, 100, 100, 100, 0],
+    });
+  });
+
+  test("a Length of 2 until an Exclusive stop in 2034 covers 2032 to 2033", () => {
+    const projection = projectScenario(
+      scenario({
+        streams: [
+          income({
+            start: { kind: "length", years: 2 },
+            stop: exclusive(2034),
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2032,
+      lastYear: 2033,
+      yearlyAmounts: [0, 0, 100, 100, 0],
+    });
+  });
+
+  test("a loan repaid for 7 Years from 2025 covers 2025 to 2031, not 2032 (use case 16)", () => {
+    const projection = projectScenario(
+      scenario({
+        firstYear: 2024,
+        lastYear: 2033,
+        moments: [{ id: "sell-rental-house", year: 2025 }],
+        streams: [
+          income({
+            id: "rental-house-loan",
+            start: {
+              kind: "moment",
+              momentId: "sell-rental-house",
+              inclusive: true,
+            },
+            stop: { kind: "length", years: 7 },
+          }),
+        ],
+      }),
+    );
+
+    expect(projection.streams[0]).toMatchObject({
+      firstYear: 2025,
+      lastYear: 2031,
+      yearlyAmounts: [0, 100, 100, 100, 100, 100, 100, 100, 0, 0],
+    });
+  });
+
+  test("the Year of moving into the duplex counts once, as Duplex living (use case 5)", () => {
+    const moveIntoDuplex = {
+      kind: "moment",
+      momentId: "move-into-duplex",
+    } as const;
+    const projection = projectScenario(
+      scenario({
+        moments: [{ id: "move-into-duplex", year: 2031 }],
+        streams: [
+          income({
+            id: "duplex-living",
+            direction: "expense",
+            amountPerYear: 40,
+            start: { ...moveIntoDuplex, inclusive: true },
+            stop: at(2034),
+          }),
+          income({
+            id: "current-living",
+            direction: "expense",
+            amountPerYear: 100,
+            start: at(2030),
+            stop: { ...moveIntoDuplex, inclusive: false },
+          }),
+        ],
+      }),
+    );
+
+    const [duplexLiving, currentLiving] = projection.streams;
+    expect(currentLiving.yearlyAmounts).toEqual([100, 0, 0, 0, 0]);
+    expect(duplexLiving.yearlyAmounts).toEqual([0, 40, 40, 40, 40]);
+    expect(projection.yearly.map((y) => y.expense)).toEqual([
+      100, 40, 40, 40, 40,
+    ]);
+  });
+
+  test("the Year of the first death counts once, as Together (use case 11)", () => {
+    const projection = projectScenario(
+      scenario({
+        moments: [
+          { id: "alice-dies", year: 2031 },
+          { id: "bob-dies", year: 2033 },
+          {
+            id: "first-dies",
+            rule: "earliest",
+            sourceIds: ["alice-dies", "bob-dies"],
+          },
+          {
+            id: "last-dies",
+            rule: "latest",
+            sourceIds: ["alice-dies", "bob-dies"],
+          },
+        ],
+        streams: [
+          income({
+            id: "together",
+            direction: "expense",
+            amountPerYear: 100,
+            start: at(2030),
+            stop: { kind: "moment", momentId: "first-dies", inclusive: true },
+          }),
+          income({
+            id: "solo-living",
+            direction: "expense",
+            amountPerYear: 75,
+            start: { kind: "moment", momentId: "first-dies", inclusive: false },
+            stop: { kind: "moment", momentId: "last-dies", inclusive: true },
+          }),
+        ],
+      }),
+    );
+
+    const [together, soloLiving] = projection.streams;
+    expect(together.yearlyAmounts).toEqual([100, 100, 0, 0, 0]);
+    expect(soloLiving.yearlyAmounts).toEqual([0, 0, 75, 75, 0]);
   });
 });

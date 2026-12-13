@@ -108,7 +108,8 @@ model MomentSource {
 
 /// A Stream's start and stop are each an Endpoint: a kind ("moment" for an
 /// Anchor, or "length") plus the one value column for that kind; the other
-/// stays null.
+/// stays null. An Anchor is also Inclusive (a start at its Moment, a stop
+/// through it) or Exclusive (a start after it, a stop until it).
 model Stream {
   id            String @id @default(cuid())
   name          String
@@ -119,15 +120,19 @@ model Stream {
   /// Never negative: direction says which way the money flows.
   amountPerYear Int
 
-  startKind     String
-  startMoment   Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
-  startMomentId String?
-  startLength   Int?
+  startKind      String
+  startMoment    Moment? @relation("StartMoment", fields: [startMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  startMomentId  String?
+  /// Whether the start Anchor is at its Moment (true) or after it (false).
+  startInclusive Boolean @default(true)
+  startLength    Int?
 
-  stopKind     String
-  stopMoment   Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
-  stopMomentId String?
-  stopLength   Int?
+  stopKind      String
+  stopMoment    Moment? @relation("StopMoment", fields: [stopMomentId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  stopMomentId  String?
+  /// Whether the stop Anchor runs through its Moment (true) or until it (false).
+  stopInclusive Boolean @default(true)
+  stopLength    Int?
 
   scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   scenarioId String

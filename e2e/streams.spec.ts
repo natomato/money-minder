@@ -268,6 +268,32 @@ test.describe("Stream editor", () => {
       .toEqual([2026, 2030]);
   });
 
+  test("switching a stop from through to until changes the Chart", async ({
+    page,
+  }) => {
+    await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    await untilInteractive(page);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2030]);
+    const stopChoice = startOrStop(page, "Stop").getByLabel(
+      "Stop through or until",
+    );
+    await expect(stopChoice).toHaveValue("inclusive");
+
+    await stopChoice.selectOption({ label: "until" });
+    // The Chart previews the Stream stopping the Year before its Moment.
+    await expect
+      .poll(() => yearsOnChart(page, "Pension"))
+      .toEqual([2027, 2029]);
+    await editor(page).getByRole("button", { name: "Save" }).click();
+    await expect(editor(page).getByRole("status")).toHaveText("Saved");
+
+    await page.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
+    expect(await yearsOnChart(page, "Pension")).toEqual([2027, 2029]);
+    await expect(
+      startOrStop(page, "Stop").getByLabel("Stop through or until"),
+    ).toHaveValue("exclusive");
+  });
+
   test("a Stream can't be anchored to a Moment from another Scenario", async ({
     page,
     baseURL,

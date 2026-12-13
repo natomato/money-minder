@@ -25,7 +25,7 @@ import type {
 import { deletedMomentsMessage } from "~/components/stream-editor";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
 import type { EndpointChoice } from "~/scenario/edits";
-import { momentForTypedYear } from "~/scenario/edits";
+import { defaultInclusive, momentForTypedYear } from "~/scenario/edits";
 import type { Anchor, Length, StreamInput } from "~/scenario/projection";
 import { projectScenario } from "~/scenario/projection";
 import { getUserId } from "~/session.server";
@@ -63,6 +63,11 @@ export default function ChartPage() {
       };
   const editorContext: StreamEditorContext = {
     moments: scenario.moments,
+    streams: scenario.streams.map(({ stream: { id, start, stop } }) => ({
+      id,
+      start,
+      stop,
+    })),
     years: scenario.years,
     previewStream: setDraft,
   };
@@ -142,21 +147,38 @@ function chartEnd(end: Anchor | Length) {
 /**
  * The Scenario projected with the Stream the editor shows in place of its
  * stored self (or added, for a new Stream). A typed Year shows as the Moment
- * saving would create for it.
+ * saving would create for it. The editor always says whether each Anchor is
+ * Inclusive; failing that, an Anchor gets the default for a new link.
  */
 function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
   const id = draft.id ?? NEW_STREAM_ID;
   const draftMoments: LoadedScenario["moments"] = [];
-  const endpoint = (side: "start" | "stop", end: EndpointChoice) => {
-    if (end.kind !== "typedYear") return end;
+  const endpoint = (
+    side: "start" | "stop",
+    end: EndpointChoice,
+  ): Anchor | Length => {
+    if (end.kind === "length") return end;
+    const momentId =
+      end.kind === "moment" ? end.momentId : typedYearMoment(side, end.year).id;
+    const inclusive =
+      end.inclusive ??
+      defaultInclusive(
+        { streams: scenario.streams.map(({ stream }) => stream) },
+        draft.id,
+        side,
+        momentId,
+      );
+    return { kind: "moment", momentId, inclusive };
+  };
+  const typedYearMoment = (side: "start" | "stop", year: number) => {
     const moment = momentForTypedYear(
       draft,
       side,
-      end.year,
+      year,
       `${NEW_STREAM_ID}-${side}`,
     );
     draftMoments.push({ ...moment, color: draft.color as PaletteColor });
-    return { kind: "moment" as const, momentId: moment.id };
+    return moment;
   };
   const ends = {
     start: endpoint("start", draft.start),

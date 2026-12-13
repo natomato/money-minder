@@ -121,9 +121,13 @@ function describeStartOrStop(
 ): string {
   const kind = which === "start" ? stream.startKind : stream.stopKind;
   const moment = which === "start" ? stream.startMoment : stream.stopMoment;
+  const inclusive =
+    which === "start" ? stream.startInclusive : stream.stopInclusive;
   const length = which === "start" ? stream.startLength : stream.stopLength;
   if (kind === "moment" && moment) {
-    return `Moment "${moment.name}" (${moment.year ?? "calculated"})`;
+    const [at, after] =
+      which === "start" ? ["at", "after"] : ["through", "until"];
+    return `${inclusive ? at : after} Moment "${moment.name}" (${moment.year ?? "calculated"})`;
   }
   if (kind === "length" && length !== null) {
     return `Length: ${length} ${length === 1 ? "Year" : "Years"}`;

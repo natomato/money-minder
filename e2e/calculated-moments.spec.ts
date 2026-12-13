@@ -293,9 +293,12 @@ test.describe("Offset Moments", () => {
       .getByRole("button", { name: "Delete" })
       .click();
 
-    const moments = page.getByRole("region", { name: "Moments" });
-    await expect(moments.getByRole("status")).toContainText('"Pension stops"');
-    await expect(moments.getByRole("status")).toContainText('"Pension review"');
+    const deleted = page
+      .getByRole("region", { name: "Moments" })
+      .getByRole("status")
+      .filter({ hasText: "Deleted" });
+    await expect(deleted).toContainText('"Pension stops"');
+    await expect(deleted).toContainText('"Pension review"');
     await expect(momentRow(page, "Pension stops")).toHaveCount(0);
     await expect(momentRow(page, "Bob retires")).toBeVisible();
   });

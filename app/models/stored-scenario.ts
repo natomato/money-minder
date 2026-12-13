@@ -16,11 +16,20 @@ import type {
   StreamInput,
 } from "~/scenario/projection";
 
+/**
+ * Streams in the order they were added, which the edit module's default for
+ * a new Anchor depends on (see `defaultInclusive`).
+ */
+export const STREAM_ORDER = [
+  { createdAt: "asc" },
+  { id: "asc" },
+] satisfies Prisma.StreamOrderByWithRelationInput[];
+
 /** What to load with a Scenario to project it. */
 export const SCENARIO_INCLUDE = {
   people: { orderBy: { createdAt: "asc" } },
   moments: { include: { sources: true } },
-  streams: true,
+  streams: { orderBy: STREAM_ORDER },
 } satisfies Prisma.ScenarioInclude;
 
 export type ScenarioRecord = Prisma.ScenarioGetPayload<{
@@ -94,24 +103,31 @@ export function toEditableStream(stream: Stream): EditableStream {
     start: toEndpoint(
       stream.startKind,
       stream.startMomentId,
+      stream.startInclusive,
       stream.startLength,
     ),
-    stop: toEndpoint(stream.stopKind, stream.stopMomentId, stream.stopLength),
+    stop: toEndpoint(
+      stream.stopKind,
+      stream.stopMomentId,
+      stream.stopInclusive,
+      stream.stopLength,
+    ),
   };
 }
 
 // An Endpoint that can't be resolved: the projection reports a missing
 // Moment as an Empty Stream, which is what a stored Endpoint with a missing
 // value should be.
-const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "" };
+const UNRESOLVABLE: Anchor = { kind: "moment", momentId: "", inclusive: true };
 
 function toEndpoint(
   kind: string,
   momentId: Moment["id"] | null,
+  inclusive: boolean,
   length: number | null,
 ): Anchor | Length {
   if (kind === "moment" && momentId !== null) {
-    return { kind: "moment", momentId };
+    return { kind: "moment", momentId, inclusive };
   }
   if (kind === "length" && length !== null) {
     return { kind: "length", years: length };
