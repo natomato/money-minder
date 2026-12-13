@@ -10,8 +10,8 @@ The code still marks these as Invalid Streams; it will follow.
 
 ## Examples
 
-- "When Bob dies, Alice gets his benefit instead of her own." The Survivor Benefit starts after "Bob dies" and runs through "Alice dies". If Alice dies first, it's empty, which is right: she never receives it ([use case 17](../design/anchoring-streams.md#17-survivor-benefit-as-its-own-stream)).
-- "What if we both die in 2041?" Solo living and the Survivor Benefit start after 2041 and stop through 2041, so they're empty, with no warning ([use case 22](../design/anchoring-streams.md#22-both-die-in-the-same-year)).
+- "When Bob dies, Alice gets his benefit instead of her own." The Survivor Benefit starts after "Bob dies" and runs through "Alice dies". If Alice dies first, it's empty, which is right: she never receives it ([use case 17 in #28](https://github.com/natomato/money-minder/issues/28)).
+- "What if we both die in 2041?" Solo living and the Survivor Benefit start after 2041 and stop through 2041, so they're empty, with no warning ([use case 22 in #28](https://github.com/natomato/money-minder/issues/28)).
 
 ## Considered options
 

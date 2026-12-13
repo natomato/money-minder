@@ -10,10 +10,10 @@ The code still always includes a stop's own Year; it will follow.
 
 ## Examples
 
-- "We keep our current house, then move into the duplex." Duplex living is at "Move into duplex" (2031); Current living runs until it. 2031 counts once, as Duplex living ([use case 5](../design/anchoring-streams.md#5-lifestyle-phases-in-sequence)).
-- "After the first of us dies, household costs drop." Together runs through "First Person dies"; Solo living starts after it. The Year of the first death counts once, as Together ([use case 11](../design/anchoring-streams.md#11-living-alone-after-the-first-death)).
+- "We keep our current house, then move into the duplex." Duplex living is at "Move into duplex" (2031); Current living runs until it. 2031 counts once, as Duplex living ([use case 5 in #28](https://github.com/natomato/money-minder/issues/28)).
+- "After the first of us dies, household costs drop." Together runs through "First Person dies"; Solo living starts after it. The Year of the first death counts once, as Together ([use case 11 in #28](https://github.com/natomato/money-minder/issues/28)).
 - "My salary pays through the Year I retire, and the pension starts that same Year." The salary runs through "Retire" and the user sets the pension to at "Retire", so that Year is in both Streams, as meant.
-- "Home nursing from 2033, then a nursing home until Bob dies." See the handover rule under Consequences ([use case 6](../design/anchoring-streams.md#6-home-nurse-then-nursing-home)).
+- "Home nursing from 2033, then a nursing home until Bob dies." See the handover rule under Consequences ([use case 6 in #28](https://github.com/natomato/money-minder/issues/28)).
 
 ## Considered options
 

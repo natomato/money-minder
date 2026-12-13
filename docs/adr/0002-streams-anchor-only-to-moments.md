@@ -10,9 +10,9 @@ The code still allows a plain Year as an Anchor; it will follow.
 
 ## Examples
 
-- "We sell the Cleveland land in 2032." The typed 2032 becomes the Moment "Sell Cleveland land", which the user can rename, share or move later ([use case 3](../design/anchoring-streams.md#3-one-off-sale)).
-- "We keep our current house until we move into the duplex." Both Streams link to the Moment "Move into duplex", not to each other, so deleting either Stream leaves the other where it was ([use case 5](../design/anchoring-streams.md#5-lifestyle-phases-in-sequence)).
-- "Bob will need 3 Years in a nursing home at the end of his life. Until then, our current lifestyle continues." The lifestyle can't stop at the far end of the nursing home's Length, so that point becomes the Moment "Move to nursing home" ([use case 7](../design/anchoring-streams.md#7-current-lifestyle-until-the-nursing-home)).
+- "We sell the Cleveland land in 2032." The typed 2032 becomes the Moment "Sell Cleveland land", which the user can rename, share or move later ([use case 3 in #28](https://github.com/natomato/money-minder/issues/28)).
+- "We keep our current house until we move into the duplex." Both Streams link to the Moment "Move into duplex", not to each other, so deleting either Stream leaves the other where it was ([use case 5 in #28](https://github.com/natomato/money-minder/issues/28)).
+- "Bob will need 3 Years in a nursing home at the end of his life. Until then, our current lifestyle continues." The lifestyle can't stop at the far end of the nursing home's Length, so that point becomes the Moment "Move to nursing home" ([use case 7 in #28](https://github.com/natomato/money-minder/issues/28)).
 
 ## Considered options
 
