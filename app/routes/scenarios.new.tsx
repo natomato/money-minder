@@ -10,10 +10,13 @@ import {
 import { createScenario } from "~/models/scenario.server";
 import type {
   FieldErrors,
-  PersonDetails,
+  NewPersonDetails,
   ScenarioDetails,
 } from "~/scenario/household-form";
-import { parsePerson, parseScenarioDetails } from "~/scenario/household-form";
+import {
+  parseNewPerson,
+  parseScenarioDetails,
+} from "~/scenario/household-form";
 import { requireUserId } from "~/session.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -27,37 +30,43 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const details = parseScenarioDetails({
     name: formData.get("name"),
-    firstYear: formData.get("firstYear"),
-    lastYear: formData.get("lastYear"),
     startingBalance: formData.get("startingBalance"),
   });
   const names = formData.getAll("personName");
   const birthYears = formData.getAll("personBirthYear");
+  const deathYears = formData.getAll("personDeathYear");
   const people = names.map((name, index) => {
     const birthYear = birthYears[index];
+    const deathYear = deathYears[index];
     // A row left completely blank is not a Person.
-    if (isBlank(name) && isBlank(birthYear)) return null;
-    return parsePerson({ name, birthYear });
+    if (isBlank(name) && isBlank(birthYear) && isBlank(deathYear)) return null;
+    return parseNewPerson({ name, birthYear, deathYear });
   });
 
   const personErrors = people.map((person) =>
     person && !person.ok ? person.errors : undefined,
   );
-  if (!details.ok || personErrors.some(Boolean)) {
+  const household = people.flatMap((person) =>
+    person?.ok ? [person.value] : [],
+  );
+  // The timeline runs through the last Person's death, so there must be one.
+  const noPeople =
+    household.length === 0 && !personErrors.some(Boolean)
+      ? "A Scenario needs at least one Person"
+      : undefined;
+  if (!details.ok || personErrors.some(Boolean) || noPeople) {
     return data(
       {
         errors: {
           details: details.ok ? undefined : details.errors,
           people: personErrors,
+          noPeople,
         },
       },
       { status: 400 },
     );
   }
 
-  const household = people.flatMap((person) =>
-    person?.ok ? [person.value] : [],
-  );
   const scenario = await createScenario(ownerId, details.value, household);
   return redirect(`/scenarios/${scenario.id}`);
 };
@@ -66,17 +75,12 @@ function isBlank(value: FormDataEntryValue | undefined) {
   return typeof value !== "string" || value.trim() === "";
 }
 
-const THIS_YEAR = new Date().getFullYear();
-const DEFAULTS: ScenarioDetails = {
-  name: "",
-  firstYear: THIS_YEAR,
-  lastYear: THIS_YEAR + 30,
-  startingBalance: 0,
-};
+const DEFAULTS: ScenarioDetails = { name: "", startingBalance: 0 };
 
 interface ActionErrors {
   details?: FieldErrors<ScenarioDetails>;
-  people: (FieldErrors<PersonDetails> | undefined)[];
+  people: (FieldErrors<NewPersonDetails> | undefined)[];
+  noPeople?: string;
 }
 
 export default function NewScenario() {
@@ -94,6 +98,10 @@ export default function NewScenario() {
 
         <fieldset className="flex flex-col gap-2">
           <legend className="text-xl">People</legend>
+          <p className="text-sm text-slate-600">
+            The timeline starts this Year and runs through the Year the last
+            Person dies.
+          </p>
           {rows.map((row, index) => {
             const n = index + 1;
             return (
@@ -101,6 +109,7 @@ export default function NewScenario() {
                 <PersonFields
                   nameLabel={`Person ${n} name`}
                   birthYearLabel={`Person ${n} birth year`}
+                  deathYearLabel={`Person ${n} death Year`}
                   errors={errors?.people[index]}
                 />
                 <button
@@ -113,6 +122,9 @@ export default function NewScenario() {
               </div>
             );
           })}
+          {errors?.noPeople ? (
+            <div className="text-red-700">{errors.noPeople}</div>
+          ) : null}
           <div>
             <button
               type="button"

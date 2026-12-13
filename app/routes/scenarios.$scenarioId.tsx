@@ -177,7 +177,12 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
       year,
       `${NEW_STREAM_ID}-${side}`,
     );
-    draftMoments.push({ ...moment, color: draft.color as PaletteColor });
+    draftMoments.push({
+      ...moment,
+      color: draft.color as PaletteColor,
+      timeline: null,
+      deathOf: null,
+    });
     return moment;
   };
   const ends = {
@@ -199,8 +204,8 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
     ? stored.map((stream) => (stream.id === id ? previewed : stream))
     : [...stored, previewed];
   const projection = projectScenario({
-    firstYear: scenario.firstYear,
-    lastYear: scenario.lastYear,
+    nowMomentId: timelineMomentId(moments, "now"),
+    lastPersonDiesMomentId: timelineMomentId(moments, "lastPersonDies"),
     startingBalance: scenario.startingBalance,
     people: [],
     // Moments at their resolved Years: Calculated ones are already resolved.
@@ -222,6 +227,13 @@ function projectWithDraft(scenario: LoadedScenario, draft: StreamDraft) {
 }
 
 const NEW_STREAM_ID = "new";
+
+function timelineMomentId(
+  moments: LoadedScenario["moments"],
+  timeline: "now" | "lastPersonDies",
+) {
+  return moments.find((moment) => moment.timeline === timeline)?.id ?? "";
+}
 
 export function ErrorBoundary() {
   const error = useRouteError();

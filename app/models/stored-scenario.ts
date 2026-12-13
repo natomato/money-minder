@@ -43,9 +43,12 @@ export type ScenarioStream = StreamInput & { record: Stream };
 export function toScenarioInput(
   record: ScenarioRecord,
 ): ScenarioInput<ScenarioStream> {
+  // A missing "Now" or "Last Person dies" makes an empty timeline.
+  const timelineMoment = (timeline: "now" | "lastPersonDies") =>
+    record.moments.find((moment) => moment.timeline === timeline)?.id ?? "";
   return {
-    firstYear: record.firstYear,
-    lastYear: record.lastYear,
+    nowMomentId: timelineMoment("now"),
+    lastPersonDiesMomentId: timelineMoment("lastPersonDies"),
     startingBalance: record.startingBalance,
     people: record.people.map(({ id, birthYear }) => ({ id, birthYear })),
     moments: record.moments.map((moment) =>
@@ -83,7 +86,15 @@ export function toEditableMoment(moment: MomentRecord): EditableMoment {
     year: moment.year,
     calculation: toCalculation(moment),
     createdForStream: moment.createdForStream,
+    ...(isTimeline(moment.timeline) && { timeline: moment.timeline }),
+    ...(moment.deathOfId !== null && { deathOf: moment.deathOfId }),
   };
+}
+
+function isTimeline(
+  timeline: string | null,
+): timeline is NonNullable<EditableMoment["timeline"]> {
+  return timeline === "now" || timeline === "lastPersonDies";
 }
 
 export function toEditableStream(stream: Stream): EditableStream {

@@ -104,7 +104,9 @@ test("a Scenario stored with Year Anchors has the same Balance in every Year aft
     [2032, 131000],
     [2033, 119000],
   ]);
+  // Leaving out the timeline's Moments, which a later migration adds.
   const moments = record.moments
+    .filter((moment) => !moment.timeline && !moment.deathOfId)
     .map(({ name, year, createdForStream }) => ({
       name,
       year,

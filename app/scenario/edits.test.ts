@@ -1,12 +1,14 @@
 import type { EditableMoment, EditableScenario, EditableStream } from "./edits";
 import {
   addMoment,
+  addPerson,
   addStream,
   deletedMoments,
   deleteMoment,
   deleteStream,
   deleteUnusedMomentsCreatedForStreams,
   Refusal,
+  removePerson,
   updateMoment,
   updateStream,
   usesOfMoment,
@@ -759,5 +761,223 @@ describe("the default for a new Anchor", () => {
       "Alice's job stop": true,
       "Ohio rent start": false,
     });
+  });
+});
+
+describe('the timeline: "Now", the death Moments and "Last Person dies"', () => {
+  const now: EditableMoment = {
+    ...simple("now", 2030),
+    name: "Now",
+    timeline: "now",
+  };
+  const aliceDeath: EditableMoment = {
+    ...simple("alice-dies", 2048),
+    name: "Alice dies",
+    deathOf: "alice",
+  };
+  const bobDeath: EditableMoment = {
+    ...simple("bob-dies", 2050),
+    name: "Bob dies",
+    deathOf: "bob",
+  };
+  const lastPersonDies: EditableMoment = {
+    ...compared("last-person-dies", "latest", ["alice-dies", "bob-dies"]),
+    name: "Last Person dies",
+    timeline: "lastPersonDies",
+  };
+  const household = scenario({
+    moments: [now, aliceDeath, bobDeath, lastPersonDies],
+  });
+
+  test('"Now" can be moved', () => {
+    const after = updateMoment(household, "now", {
+      name: "Now",
+      color: "blue",
+      year: 2031,
+    });
+
+    expect(after).toEqual(
+      scenario({
+        moments: [{ ...now, year: 2031 }, aliceDeath, bobDeath, lastPersonDies],
+      }),
+    );
+  });
+
+  test('"Now" can\'t be deleted', () => {
+    expect(deleteMoment(household, "now")).toEqual(
+      new Refusal(
+        '"Now" starts the timeline, so it can be moved but not deleted',
+      ),
+    );
+  });
+
+  test('"Now" keeps a fixed Year', () => {
+    const result = updateMoment(household, "now", {
+      name: "Now",
+      color: "blue",
+      calculation: { rule: "earliest", sourceIds: ["alice-dies"] },
+    });
+
+    expect(result).toEqual(new Refusal('"Now" keeps a fixed Year'));
+  });
+
+  test('"Last Person dies" can\'t be deleted, and stays the latest of the death Moments', () => {
+    expect(deleteMoment(household, "last-person-dies")).toEqual(
+      new Refusal(
+        '"Last Person dies" ends the timeline, so it can\'t be deleted',
+      ),
+    );
+    expect(
+      updateMoment(household, "last-person-dies", {
+        name: "Last Person dies",
+        color: "red",
+        calculation: {
+          rule: "earliest",
+          sourceIds: ["alice-dies", "bob-dies"],
+        },
+      }),
+    ).toEqual(
+      new Refusal(
+        '"Last Person dies" is always the latest of the death Moments',
+      ),
+    );
+  });
+
+  test('"Last Person dies" can be renamed', () => {
+    const after = updateMoment(household, "last-person-dies", {
+      name: "Both gone",
+      color: "red",
+      calculation: { rule: "latest", sourceIds: ["bob-dies", "alice-dies"] },
+    });
+
+    expect(after).toEqual(
+      scenario({
+        moments: [
+          now,
+          aliceDeath,
+          bobDeath,
+          {
+            ...lastPersonDies,
+            name: "Both gone",
+            calculation: {
+              rule: "latest",
+              sourceIds: ["bob-dies", "alice-dies"],
+            },
+          },
+        ],
+      }),
+    );
+  });
+
+  test("a death Moment is deleted only by removing its Person", () => {
+    expect(deleteMoment(household, "alice-dies")).toEqual(
+      new Refusal(
+        "Alice dies is a Person's death Moment, so it goes only when its Person is removed",
+      ),
+    );
+  });
+
+  test('"Now" and the death Moments survive the tidying up of unused Moments, even created for a Stream', () => {
+    const createdForStreams = scenario({
+      moments: [
+        { ...now, createdForStream: true },
+        { ...aliceDeath, createdForStream: true },
+        { ...bobDeath, createdForStream: true },
+        { ...lastPersonDies, createdForStream: true },
+      ],
+    });
+
+    expect(deleteUnusedMomentsCreatedForStreams(createdForStreams)).toEqual(
+      createdForStreams,
+    );
+  });
+
+  test('adding a Person adds their death Moment to "Last Person dies"', () => {
+    const after = addPerson(
+      household,
+      { personId: "carol", name: "Carol", color: "green", year: 2055 },
+      "carol-dies",
+    );
+
+    const carolDeath: EditableMoment = {
+      id: "carol-dies",
+      name: "Carol dies",
+      color: "green",
+      year: 2055,
+      calculation: null,
+      createdForStream: false,
+      deathOf: "carol",
+    };
+    expect(after).toEqual(
+      scenario({
+        moments: [
+          now,
+          aliceDeath,
+          bobDeath,
+          {
+            ...lastPersonDies,
+            calculation: {
+              rule: "latest",
+              sourceIds: ["alice-dies", "bob-dies", "carol-dies"],
+            },
+          },
+          carolDeath,
+        ],
+      }),
+    );
+  });
+
+  test('removing a Person removes their death Moment, also from "Last Person dies"', () => {
+    const after = removePerson(household, "alice");
+
+    expect(after).toEqual(
+      scenario({
+        moments: [
+          now,
+          bobDeath,
+          {
+            ...lastPersonDies,
+            calculation: { rule: "latest", sourceIds: ["bob-dies"] },
+          },
+        ],
+      }),
+    );
+  });
+
+  test("removing a Person whose death Moment is in use is refused, listing what uses it", () => {
+    const firstPersonDies = {
+      ...compared("first-dies", "earliest", ["alice-dies", "bob-dies"]),
+      name: "First Person dies",
+    };
+    const pension = stream({
+      name: "Alice's pension",
+      stop: { kind: "moment", momentId: "alice-dies", inclusive: true },
+    });
+
+    const result = removePerson(
+      scenario({
+        moments: [...household.moments, firstPersonDies],
+        streams: [pension],
+      }),
+      "alice",
+    );
+
+    expect(result).toEqual(
+      new Refusal(
+        "Alice dies is in use, so its Person can't be removed. Change what uses it first",
+        ["Stream: Alice's pension", "Calculated Moment: First Person dies"],
+      ),
+    );
+  });
+
+  test("removing the last Person is refused", () => {
+    const alone = removePerson(household, "alice");
+    if (alone instanceof Refusal) throw alone;
+
+    expect(removePerson(alone, "bob")).toEqual(
+      new Refusal(
+        "A Scenario has at least one Person, so the last can't be removed",
+      ),
+    );
   });
 });

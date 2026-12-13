@@ -231,7 +231,10 @@ test.describe("Stream editor", () => {
         name: "Pension",
       }),
     ).toHaveCount(0);
-    await expect(page.getByRole("status")).toHaveText(
+    // The Moments panel's Calculated Years are statuses too.
+    await expect(
+      page.getByRole("status").filter({ hasText: "Stream deleted" }),
+    ).toHaveText(
       'Stream deleted. Deleted the Moment "Pension stops", which nothing else used',
     );
     const moments = page.getByRole("region", { name: "Moments" });
