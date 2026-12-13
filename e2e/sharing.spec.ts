@@ -106,7 +106,10 @@ test.describe("sharing a Scenario", () => {
       await page.getByRole("link", { name: "Salary" }).click();
       await expect(page.getByRole("heading", { name: "Salary" })).toBeVisible();
       await expect(page.getByText("$50,000")).toBeVisible();
-      await expect(page.getByRole("textbox")).toHaveCount(0);
+      // A logged-in visitor's only text box is the name for a Branch.
+      const branchNames = visitor === "another user" ? 1 : 0;
+      await expect(page.getByRole("textbox")).toHaveCount(branchNames);
+      await expect(page.getByLabel("Branch name")).toHaveCount(branchNames);
       await expect(page.getByRole("combobox")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
     });

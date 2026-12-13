@@ -11,10 +11,12 @@ import {
 import invariant from "tiny-invariant";
 
 import { StreamsPanel } from "~/chart/StreamsPanel";
+import { BranchForm } from "~/components/branch-form";
 import { MomentsPanel } from "~/components/moments-panel";
 import { Sharing } from "~/components/sharing";
 import { loadScenario, orNotFound } from "~/models/scenario.server";
 import { getUserId } from "~/session.server";
+import { useOptionalUser } from "~/utils";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   invariant(params.scenarioId, "scenarioId not found");
@@ -26,6 +28,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
 export default function ChartPage() {
   const { scenario, canEdit } = useLoaderData<typeof loader>();
+  const user = useOptionalUser();
 
   const streams = scenario.streams.map((projection) => {
     const { record } = projection.stream;
@@ -57,6 +60,7 @@ export default function ChartPage() {
       {canEdit ? (
         <Sharing scenarioId={scenario.id} shared={scenario.shared} />
       ) : null}
+      {user ? <BranchForm scenarioId={scenario.id} /> : null}
       <MomentsPanel
         scenarioId={scenario.id}
         moments={scenario.moments}
