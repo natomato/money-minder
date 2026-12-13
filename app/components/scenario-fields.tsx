@@ -1,0 +1,134 @@
+// Form fields shared by the New Scenario form and the Household editor.
+import type { ScenarioDetails } from "~/scenario/household-form";
+
+export const INPUT_CLASSES =
+  "rounded-md border-2 border-blue-500 px-3 py-1 text-lg leading-6";
+
+export const BUTTON_CLASSES =
+  "rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:bg-blue-400";
+
+interface FieldProps {
+  label: string;
+  name: string;
+  defaultValue?: string | number;
+  error?: string;
+  numeric?: boolean;
+  className?: string;
+}
+
+/** A labelled text input with its error message underneath. */
+export function Field({
+  label,
+  name,
+  defaultValue,
+  error,
+  numeric = false,
+  className = "w-40",
+}: FieldProps) {
+  const errorId = `${name}-error`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1">
+        <span>{label}</span>
+        <input
+          name={name}
+          defaultValue={defaultValue}
+          inputMode={numeric ? "numeric" : undefined}
+          className={`${INPUT_CLASSES} ${className}`}
+          aria-invalid={error ? true : undefined}
+          aria-errormessage={error ? errorId : undefined}
+        />
+      </label>
+      {error ? (
+        <div className="text-red-700" id={errorId}>
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A Scenario's name, timeline and Starting Balance. */
+export function ScenarioDetailsFields({
+  defaults,
+  errors,
+}: {
+  defaults?: ScenarioDetails;
+  errors?: Partial<Record<keyof ScenarioDetails, string>>;
+}) {
+  return (
+    <div className="flex flex-wrap gap-4">
+      <Field
+        label="Name"
+        name="name"
+        defaultValue={defaults?.name}
+        error={errors?.name}
+        className="w-80"
+      />
+      <Field
+        label="First Year"
+        name="firstYear"
+        defaultValue={defaults?.firstYear}
+        error={errors?.firstYear}
+        numeric
+      />
+      <Field
+        label="Last Year"
+        name="lastYear"
+        defaultValue={defaults?.lastYear}
+        error={errors?.lastYear}
+        numeric
+      />
+      <Field
+        label="Starting Balance"
+        name="startingBalance"
+        defaultValue={defaults?.startingBalance}
+        error={errors?.startingBalance}
+        numeric
+      />
+    </div>
+  );
+}
+
+/**
+ * A Person's name and birth year inputs. They carry their own accessible
+ * labels (e.g. "Person 1 name"), since several Persons share one form.
+ */
+export function PersonFields({
+  nameLabel,
+  birthYearLabel,
+  defaults,
+  errors,
+}: {
+  nameLabel: string;
+  birthYearLabel: string;
+  defaults?: { name: string; birthYear: number };
+  errors?: { name?: string; birthYear?: string };
+}) {
+  return (
+    <>
+      <input
+        name="personName"
+        aria-label={nameLabel}
+        placeholder="Name"
+        defaultValue={defaults?.name}
+        className={`${INPUT_CLASSES} w-48`}
+        aria-invalid={errors?.name ? true : undefined}
+      />
+      <input
+        name="personBirthYear"
+        aria-label={birthYearLabel}
+        placeholder="Birth year"
+        inputMode="numeric"
+        defaultValue={defaults?.birthYear}
+        className={`${INPUT_CLASSES} w-32`}
+        aria-invalid={errors?.birthYear ? true : undefined}
+      />
+      {errors?.name || errors?.birthYear ? (
+        <span className="text-red-700">
+          {[errors.name, errors.birthYear].filter(Boolean).join(". ")}
+        </span>
+      ) : null}
+    </>
+  );
+}

@@ -184,9 +184,43 @@ const Grid: React.FC<PropsWithChildren<GridProps>> = ({
   );
 };
 
+/** One labelled row per Person beneath the Year axis: their age in each Year. */
+function Ages({
+  people,
+  ages,
+}: {
+  people: { id: string; name: string }[];
+  ages: { personId: string; ages: number[] }[];
+}) {
+  return people.map((person) => {
+    const personAges =
+      ages.find(({ personId }) => personId === person.id)?.ages ?? [];
+    const columns = {
+      gridTemplateColumns: `repeat(${personAges.length}, minmax(0, 1fr))`,
+    };
+    return (
+      <div
+        key={person.id}
+        role="group"
+        aria-label={`Ages of ${person.name}`}
+        className="text-xs"
+      >
+        <div className="text-slate-600">{person.name}</div>
+        <div className="grid" style={columns}>
+          {personAges.map((age, index) => (
+            <div key={index} className="text-center">
+              {age}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  });
+}
+
 type NoRowBarProps = Omit<BarProps, "row">;
 export default function ChartPage() {
-  const { scenario } = useLoaderData<typeof loader>();
+  const { scenario, canEdit } = useLoaderData<typeof loader>();
 
   const gridCols = scenario.years.length;
   const firstYear = scenario.years[0];
@@ -232,16 +266,24 @@ export default function ChartPage() {
 
   return (
     <main className="m-4 flex flex-col">
-      <h1 className="mb-4 text-2xl">
-        <NavLink to=".">{scenario.name}</NavLink>
-      </h1>
-      <section className="h-80 w-full font-sans text-2xl">
+      <div className="mb-4 flex items-baseline gap-4">
+        <h1 className="text-2xl">
+          <NavLink to=".">{scenario.name}</NavLink>
+        </h1>
+        {canEdit ? (
+          <Link to="household" className="text-blue-700 underline">
+            Edit Household
+          </Link>
+        ) : null}
+      </div>
+      <section className="min-h-80 w-full font-sans text-2xl">
         <Grid rows={incomes.length} cols={gridCols}>
           {incomes.map((income, index) => (
             <Bar {...income} row={index + 1} key={shorten(income.id)} />
           ))}
         </Grid>
         <XAxis units={scenario.years} vw={vw} />
+        <Ages people={scenario.people} ages={scenario.ages} />
         <Grid rows={expenses.length} cols={gridCols}>
           {expenses.map((expense, index) => (
             <Bar {...expense} row={index + 1} key={shorten(expense.id)} />

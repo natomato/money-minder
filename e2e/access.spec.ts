@@ -110,5 +110,33 @@ test.describe("a private Scenario is only open to its owner", () => {
       await ownersView.goto(`/scenarios/${scenarioId}/streams/${streamId}`);
       await expect(ownersView.getByLabel("Name:")).toHaveValue("Salary");
     });
+
+    test(`${visitor} cannot change a private Scenario's Household: the change is refused as not found`, async ({
+      browser,
+      baseURL,
+    }) => {
+      const page = await visitorPage(browser, visitor);
+
+      const response = await page.request.post(
+        `/scenarios/${scenarioId}/household`,
+        {
+          form: {
+            intent: "details",
+            name: "Hijacked",
+            firstYear: "2024",
+            lastYear: "2030",
+            startingBalance: "0",
+          },
+          headers: { Origin: baseURL ?? "" },
+        },
+      );
+      expect(response.status()).toBe(404);
+
+      const ownersView = await ownerPage(browser);
+      await ownersView.goto(`/scenarios/${scenarioId}/household`);
+      await expect(ownersView.getByLabel("Name", { exact: true })).toHaveValue(
+        "Retire Early",
+      );
+    });
   }
 });
