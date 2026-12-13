@@ -8,7 +8,10 @@ import type {
 } from "@prisma/client";
 
 import { prisma } from "~/db.server";
-import type { PersonDetails, ScenarioDetails } from "~/scenario/household-form";
+import type {
+  PersonDetails,
+  ScenarioDetails,
+} from "~/scenario/household-form";
 import type {
   Anchor,
   Length,
@@ -159,6 +162,64 @@ export function updateStream(
       data: { name, direction, amountPerYear },
     });
     return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+/** What the owner sets on a Moment: its name, palette color and Year. */
+export type MomentFields = Pick<Moment, "name" | "color" | "year">;
+
+/** Adds a Moment to a Scenario. */
+export function addMoment(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  fields: MomentFields,
+) {
+  return changeScenario(scenarioId, viewer, (tx) =>
+    tx.moment.create({ data: { ...fields, scenarioId } }),
+  );
+}
+
+/**
+ * Renames, recolors or moves a Moment. Moving it moves every Stream anchored
+ * to it, because their Anchors refer to the Moment, not to its Year.
+ */
+export function updateMoment(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  id: Moment["id"],
+  fields: MomentFields,
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const { count } = await tx.moment.updateMany({
+      where: { id, scenarioId },
+      data: fields,
+    });
+    return count > 0 ? null : NOT_FOUND;
+  });
+}
+
+/**
+ * Deletes a Moment without moving anything on the Chart: every Stream end
+ * anchored to it first becomes a Year Anchor at the Moment's Year.
+ */
+export function deleteMoment(
+  viewer: Viewer,
+  scenarioId: Scenario["id"],
+  id: Moment["id"],
+) {
+  return changeScenario(scenarioId, viewer, async (tx) => {
+    const moment = await tx.moment.findFirst({ where: { id, scenarioId } });
+    if (!moment) return NOT_FOUND;
+    await tx.stream.updateMany({
+      where: { scenarioId, startMomentId: id },
+      data: { startKind: "year", startYear: moment.year, startMomentId: null },
+    });
+    await tx.stream.updateMany({
+      where: { scenarioId, stopMomentId: id },
+      data: { stopKind: "year", stopYear: moment.year, stopMomentId: null },
+    });
+    await tx.moment.delete({ where: { id } });
+    return null;
   });
 }
 

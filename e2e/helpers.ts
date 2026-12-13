@@ -83,3 +83,41 @@ export async function logInAs(context: BrowserContext, user: User) {
     },
   ]);
 }
+
+/**
+ * Creates a Scenario (2024–2030) with the Moment "Bob retires" in 2027 and
+ * an Income Stream "Pension" that starts at that Moment and stops in 2030.
+ */
+export async function createScenarioWithMoment(userEmail: string) {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { email: userEmail },
+  });
+  const scenario = await prisma.scenario.create({
+    data: {
+      name: "Retirement",
+      firstYear: 2024,
+      lastYear: 2030,
+      startingBalance: 0,
+      ownerId: user.id,
+      moments: {
+        create: [{ name: "Bob retires", color: "PURPLE", year: 2027 }],
+      },
+    },
+    include: { moments: true },
+  });
+  const moment = scenario.moments[0];
+  const stream = await prisma.stream.create({
+    data: {
+      scenarioId: scenario.id,
+      name: "Pension",
+      amountPerYear: 10000,
+      direction: "income",
+      color: "GREEN",
+      startKind: "moment",
+      startMomentId: moment.id,
+      stopKind: "year",
+      stopYear: 2030,
+    },
+  });
+  return { scenario, moment, stream };
+}
