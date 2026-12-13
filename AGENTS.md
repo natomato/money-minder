@@ -25,3 +25,4 @@ gh run watch "$run_id" --exit-status
 - Look the run up by the full SHA (`git rev-parse HEAD`); a short SHA matches nothing. The run can take a few seconds to appear after the push.
 - A push to `dev` runs Vitest, Playwright, ESLint and TypeScript, then deploys to staging and runs a smoke test there. No need to ask before pushing to `dev`.
 - The work is only done when the run passes. If it fails, read the failing job with `gh run view --job=<job-id> --log-failed`.
+- Docs-only changes still get pushed, but you don't need to watch the run. First check the changed files with `git diff --name-only origin/dev..HEAD`. If anything other than docs changed (`*.md`, `docs/`), such as `app/`, `prisma/`, tests, config, package files or `.github/`, watch the run as usual.
