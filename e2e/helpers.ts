@@ -1,3 +1,4 @@
+import { faker } from "@faker-js/faker";
 import type { BrowserContext } from "@playwright/test";
 import { parse } from "cookie";
 
@@ -177,4 +178,9 @@ export async function createScenarioWithCalculatedMoment(
     },
   });
   return { scenario, calculated, stream };
+}
+
+/** A fresh, unique email for a test user. */
+export function testEmail() {
+  return `${faker.internet.username()}-${Date.now()}@example.com`;
 }

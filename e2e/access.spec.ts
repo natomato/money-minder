@@ -1,4 +1,3 @@
-import { faker } from "@faker-js/faker";
 import type { Browser } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
@@ -9,11 +8,8 @@ import {
   deleteUserByEmail,
   logInAs,
   loginAsNewUser,
+  testEmail,
 } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
 
 const MISSING_SCENARIO_ID = "no-such-scenario";
 

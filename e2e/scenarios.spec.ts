@@ -1,12 +1,7 @@
-import { faker } from "@faker-js/faker";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { deleteUserByEmail, loginAsNewUser } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
+import { deleteUserByEmail, loginAsNewUser, testEmail } from "./helpers";
 
 /** Fills in and submits the New Scenario form. */
 async function createScenario(

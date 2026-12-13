@@ -5,11 +5,8 @@ import {
   createDemoScenario,
   deleteUserByEmail,
   loginAsNewUser,
+  testEmail,
 } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
 
 test.describe("smoke tests", () => {
   let userEmail: string | undefined;

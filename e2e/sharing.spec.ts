@@ -1,4 +1,3 @@
-import { faker } from "@faker-js/faker";
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
@@ -9,11 +8,8 @@ import {
   deleteUserByEmail,
   logInAs,
   loginAsNewUser,
+  testEmail,
 } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
 
 type Visitor = "another user" | "a logged-out visitor";
 const VISITORS: Visitor[] = ["another user", "a logged-out visitor"];

@@ -1,14 +1,9 @@
-import { faker } from "@faker-js/faker";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { prisma } from "~/db.server";
 
-import { deleteUserByEmail, loginAsNewUser } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
+import { deleteUserByEmail, loginAsNewUser, testEmail } from "./helpers";
 
 /**
  * A Scenario from 2024 to 2033 with two People, one Moment, and Streams whose

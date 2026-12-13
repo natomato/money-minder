@@ -1,4 +1,3 @@
-import { faker } from "@faker-js/faker";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
@@ -10,11 +9,8 @@ import {
   createScenarioWithMoment,
   deleteUserByEmail,
   loginAsNewUser,
+  testEmail,
 } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
 
 // The Chart's timeline starts in 2024, so 2024 is grid column 1.
 const FIRST_YEAR = 2024;
@@ -297,7 +293,7 @@ test("a viewer of a shared Scenario sees no way to add a Stream", async ({
   const viewerEmail = testEmail();
   try {
     await loginAsNewUser(context, ownerEmail);
-    const scenario = await createDemoScenario(ownerEmail, "Shared plan");
+    const scenario = await createDemoScenario(ownerEmail, "Shared Scenario");
     await prisma.scenario.update({
       where: { id: scenario.id },
       data: { shared: true },

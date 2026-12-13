@@ -12,7 +12,7 @@ test("validateEmail returns true for emails", () => {
   expect(validateEmail("kody@example.com")).toBe(true);
 });
 
-test("shorten writes a Balance of any size in thousands or millions", () => {
+test("a Balance of any size is written short, in thousands or millions", () => {
   expect(shorten(2000)).toBe("2k");
   expect(shorten(-150_000_000)).toBe("-150m");
   expect(shorten(4_000_000_000)).toBe("4000m");

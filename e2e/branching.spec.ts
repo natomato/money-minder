@@ -1,4 +1,3 @@
-import { faker } from "@faker-js/faker";
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
@@ -10,11 +9,8 @@ import {
   deleteUserByEmail,
   logInAs,
   loginAsNewUser,
+  testEmail,
 } from "./helpers";
-
-function testEmail() {
-  return `${faker.internet.username()}-${Date.now()}@example.com`;
-}
 
 // The Chart's timeline starts in 2024, so 2024 is grid column 1.
 const FIRST_YEAR = 2024;
